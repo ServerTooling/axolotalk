@@ -11,7 +11,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- saved progress: stays on this device ---------- */
 const KEY = 'lolo-v1';
-const fresh = () => ({ stars: {}, words: {}, opt: { en: true, slow: true, hints: true, fx: true }, heard: {} });
+const fresh = () => ({ stars: {}, words: {}, stories: {}, opt: { en: true, slow: true, hints: true, fx: true }, heard: {} });
 let S = fresh();
 try { const o = JSON.parse(localStorage.getItem(KEY)); if (o) S = { ...S, ...o, opt: { ...S.opt, ...o.opt } }; } catch (e) { /* start fresh */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* still playable */ } };
@@ -130,9 +130,10 @@ function home() {
   show(`<div class="screen home"><div class="sky">${flags()}<h1>Axolotalk</h1><p class="tag">¡Hola! Play with Lolo in Spanish</p>
     <button class="grown-btn" id="grown">Grown-ups</button>${lolo()}
     <svg class="wave" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path d="M0 18q25-18 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0v28H0z" fill="#5fd0d6"/><path d="M-20 30q25-16 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0v20H-20z" fill="#0b8a97"/></svg></div>
-    <div class="topics">${TOPICS.map((t, i) => `${t.level !== TOPICS[i - 1]?.level ? `<h2>${LEVELS[t.level]}</h2>` : ''}<button class="topic" data-t="${i}" style="--c:${t.color}"><span class="pad">${pic(t.words[t.id === 'numbers' ? 2 : 0][0])}</span><b>${t.es}</b>${S.opt.en ? `<span>${t.en}</span>` : ''}<span class="stars" aria-label="${Object.keys(S.stars[t.id] || {}).length} of ${STEPS.length} stars">${STEPS.map(([k]) => starSvg(S.stars[t.id]?.[k])).join('')}</span></button>`).join('')}</div></div>
+    <div class="topics">${Object.keys(LEVELS).map(l => `<h2>${LEVELS[l]}</h2>${TOPICS.map((t, i) => t.level != l ? '' : `<button class="topic" data-t="${i}" style="--c:${t.color}"><span class="pad">${pic(t.words[t.id === 'numbers' ? 2 : 0][0])}</span><b>${t.es}</b>${S.opt.en ? `<span>${t.en}</span>` : ''}<span class="stars" aria-label="${Object.keys(S.stars[t.id] || {}).length} of ${STEPS.length} stars">${STEPS.map(([k]) => starSvg(S.stars[t.id]?.[k])).join('')}</span></button>`).join('')}${STORIES.map((t, i) => t.level != l ? '' : `<button class="tale" data-s="${i}" style="--c:${t.color}"><span class="pad">${pic(t.cover)}</span><b>${t.es}</b>${S.opt.en ? `<span>${t.en}</span>` : ''}<span class="stars" aria-label="${S.stories[t.id] ? 'finished' : 'new'}">${starSvg(S.stories[t.id])}</span></button>`).join('')}`).join('')}</div></div>
     <div class="dock"><button class="big" id="mix">Mix it up</button><button class="big white" id="album">My words</button></div>`, null);
   $$('.topic').forEach(b => b.onclick = () => { fx.tap(); topic(TOPICS[b.dataset.t]); });
+  $$('.tale').forEach(b => b.onclick = () => { fx.tap(); story(STORIES[b.dataset.s]); });
   $('#mix').onclick = mix; $('#album').onclick = album; $('#grown').onclick = () => gate();
   $('.sky .lolo').onclick = e => { speak('¡Hola! Me llamo Lolo.'); cheer(e.currentTarget); };
 }
@@ -433,6 +434,44 @@ function talkSetup(t, problem) {
   }, () => topic(t));
 }
 
+/* Stories: a page at a time, with a picture question now and then to check that the child is following */
+const scenePic = id => id === 'lolo' ? lolo() : pic(id);
+function story(st) {
+  const me = show(`<div class="screen play">${progress()}<div class="page"></div></div>`, home);
+  let i = 0;
+  const go = step => {
+    i += step; if (i >= st.pages.length) return end();
+    const p = st.pages[i], [arts, es, en] = p.q ? [null, p.q, p.en] : p, english = S.opt.en ? `<small>${en}</small>` : '';
+    setProgress(i / st.pages.length); let taps = 0;
+    const text = `<button class="tell" aria-label="Hear it again"><span class="spk">${spk}</span><span><b>${es}</b>${english}</span></button>`;
+    $('.page').innerHTML = p.q
+      ? `${text}<div class="answers n3">${shuffle([p.a, ...p.not]).map(o => `<button class="ans" data-id="${o}" aria-label="${WORDS[o].es}">${pic(o)}</button>`).join('')}</div>`
+      : `<div class="set-scene c${arts.length}" style="--c:${st.color}">${arts.map(a => `<span class="art ${['luna', 'estrella'].includes(a) ? 'up' : ''}">${scenePic(a)}</span>`).join('')}</div>${text}<div class="row"><button class="big white" id="prev">Back</button><button class="big" id="next">Next</button></div>`;
+    $('.tell').onclick = () => speak(es, 'es', { slow: ++taps % 2 === 1 }); // it has just been read once, so the first tap is slow
+    speak(es, 'es', { queue: p.q ? hint('storyq', 'Tap the picture that answers the question!') : hint('story', 'Listen to the story, then tap Next!') });
+    if (!p.q) { $('#prev').style.visibility = i ? '' : 'hidden'; $('#prev').onclick = () => { fx.tap(); go(-1); }; $('#next').onclick = () => { fx.tap(); go(1); }; return; }
+    let over = false, misses = 0;
+    $$('.ans').forEach(b => b.onclick = async () => {
+      if (over || b.classList.contains('no')) return;
+      if (b.dataset.id === p.a) {
+        over = true; b.classList.add('yes'); fx.yes(); mark(p.a, !misses); speak(WORDS[p.a].es);
+        await wait(1600); if (me === turn) go(1);
+      } else {
+        misses++; b.classList.add('no'); fx.no(); speak(WORDS[b.dataset.id].es);
+        await wait(1500); if (me === turn && !over) { speak(es); $$('.ans').find(x => x.dataset.id === p.a).classList.add('hint'); }
+      }
+    });
+  };
+  const end = () => {
+    S.stories[st.id] = 1; save(); const left = STORIES.find(x => !S.stories[x.id]);
+    show(`<div class="screen done"><h2>¡Fin!</h2><p>You finished the story!</p>${lolo('cheer')}<div class="stars">${STORIES.map(x => starSvg(S.stories[x.id])).join('')}</div>
+      <div class="row"><button class="big white" id="again">Again</button><button class="big pink" id="on">${left ? 'Next story' : 'More'}</button></div></div>`, home);
+    fx.win(); speak('¡Muy bien!'); confetti();
+    $('#again').onclick = () => story(st); $('#on').onclick = () => left ? story(left) : home();
+  };
+  go(0);
+}
+
 /* My words: fills up as the child gets words right */
 function album() {
   fx.tap();
@@ -462,7 +501,7 @@ const OPTS = [['en', 'Show English on cards and lists'], ['slow', 'Speak Spanish
 function grown() {
   show(`<div class="screen grown">${bar('<h2>Grown-ups</h2>')}<div class="list"><h3>Voice</h3><p id="vs"></p><button class="big" id="test">Test the Spanish voice</button>
     <h3>Settings</h3>${[...OPTS, ...(canTalk && S.opt.talk ? [['talk', 'Speaking game (uses the microphone)']] : [])].map(([k, n]) => `<button class="set" role="switch" data-k="${k}" aria-checked="${!!S.opt[k]}">${n}<i></i></button>`).join('')}
-    <h3>How it teaches</h3><p>Each topic has six words and four short sentences, and the topics get harder as you go down. All of them are open, so your child can choose. Children meet them, then hear and find them in three games, build short sentences${canTalk ? ' and practise saying the words' : ''}. “Mix it up” brings back words your child has missed. Tap any speaker twice to hear the word extra slowly.</p>
+    <h3>How it teaches</h3><p>Each topic has six words and four short sentences, and the topics get harder as you go down. All of them are open, so your child can choose. Children meet them, then hear and find them in three games, build short sentences${canTalk ? ' and practise saying the words' : ''}. Each level ends with two picture stories that use the words, with questions to answer by tapping a picture. “Mix it up” brings back words your child has missed. Tap any speaker twice to hear the word extra slowly.</p>
     ${installHelp()}<h3>Privacy</h3><p>No ads, purchases or accounts. Progress is saved only on this device.${canTalk ? ' The speaking game listens on this device, and doesn’t send or save your child’s voice.' : ''}</p>
     <h3>Progress</h3><button class="big white" id="reset">Erase progress and start over</button>
     <h3>Credits</h3><p>Word pictures: Fluent Emoji by Microsoft (MIT licence). Lettering: Fredoka (Open Font License).${canTalk ? ' Speech recognition: Vosk (Apache 2.0).' : ''}</p><p>Version ${VERSION}</p></div></div>`, home);
