@@ -10,7 +10,7 @@ const base = (process.env.SITE_URL || site.url).replace(/\/+$/, '');
 const read = f => fs.readFileSync(path.join(here, f), 'utf8');
 
 // Words and pictures come from the app, so the site and the app always match.
-const { TOPICS, ART, LEVELS } = new Function(['words.js', 'art.js'].map(f => fs.readFileSync(path.join(app, f), 'utf8')).join('\n') + '\nreturn { TOPICS, ART, LEVELS };')();
+const { TOPICS, ART, LEVELS, STORIES } = new Function(['words.js', 'art.js', 'stories.js'].map(f => fs.readFileSync(path.join(app, f), 'utf8')).join('\n') + '\nreturn { TOPICS, ART, LEVELS, STORIES };')();
 const SAY = JSON.parse(read('pronunciation.json'));
 const count = TOPICS.reduce((n, t) => n + t.words.length, 0);
 const sentences = TOPICS.reduce((n, t) => n + t.say.length, 0);
@@ -21,8 +21,9 @@ const lolo = read('assets/lolo.svg'), flags = read('assets/flags.svg'), wave = r
 const levels = (draw, tag) => Object.entries(LEVELS).map(([n, name]) => `<${tag} class="level">Level ${n}: ${name}</${tag}>\n${draw(TOPICS.filter(t => t.level === +n))}`).join('\n');
 
 const parts = {
-  name: site.name, count, sentences, topicCount: TOPICS.length, lolo, flags, wave,
+  name: site.name, count, sentences, storyCount: STORIES.length, topicCount: TOPICS.length, lolo, flags, wave,
   topicTiles: TOPICS.filter(t => t.level === 1).map(t => `<li><a href="spanish-words-for-kids.html#${t.id}"><span class="pad" style="background:${t.color}">${pic(t.words[t.id === 'numbers' ? 2 : 0][0])}</span><b lang="es">${t.es}</b>${t.en}</a></li>`).join('\n'),
+  storyTiles: STORIES.map(s => `<li><span class="pad" style="background:#fff">${s.cover === 'lolo' ? lolo : pic(s.cover)}</span><b lang="es">${s.es}</b>${s.en}</li>`).join('\n'),
   topicLinks: levels(ts => ts.map(t => `<a href="#${t.id}">${t.en}</a>`).join('\n'), 'b'),
   wordSections: levels(ts => ts.map(t => `<section class="topic" id="${t.id}" style="--c:${t.color}"><h3>${t.en} <span lang="es">${t.es}</span></h3><ul class="words">${t.words.map(([id, es, en]) => {
     if (!SAY[id]) throw new Error('No pronunciation for ' + id);
@@ -31,7 +32,7 @@ const parts = {
 const fill = (s, extra = {}) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => { const v = extra[k] ?? parts[k]; if (v === undefined) throw new Error('Unknown {{' + k + '}}'); return v; });
 
 const PAGES = [
-  { file: 'index.html', nav: 'Home', title: '{{name}}: a free language app for kids, no ads', about: 'A free language app for young children with no ads, purchases or accounts. It starts with Spanish: {{count}} first words and {{sentences}} short sentences, taught with pictures and five small games.' },
+  { file: 'index.html', nav: 'Home', title: '{{name}}: a free language app for kids, no ads', about: 'A free language app for young children with no ads, purchases or accounts. It starts with Spanish: {{count}} first words and {{sentences}} short sentences, taught with pictures, five small games and picture stories.' },
   { file: 'spanish-words-for-kids.html', nav: '{{count}} Spanish words', title: '{{count}} first Spanish words for kids, with pictures', about: 'The first {{count}} Spanish words to teach a child, in {{topicCount}} topics, each with a picture, its English meaning, a say-it-like-this guide and a button to hear it.' },
   { file: 'teach-kids-spanish.html', nav: 'Teach at home', title: 'How to teach your child their first Spanish words', about: 'A simple way to teach a young child Spanish at home, even if you don’t speak it: six words a week, short games, and the sounds that English speakers trip on.', article: true },
   { file: 'questions.html', nav: 'Questions', title: 'Questions parents ask about {{name}}', about: 'Plain answers about {{name}}: what it costs, what it teaches, what it does with your child’s data, which devices it works on and what it can’t do yet.' },
