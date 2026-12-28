@@ -130,7 +130,7 @@ function home() {
   show(`<div class="screen home"><div class="sky">${flags()}<h1>Axolotalk</h1><p class="tag">¡Hola! Play with Lolo in Spanish</p>
     <button class="grown-btn" id="grown">Grown-ups</button>${lolo()}
     <svg class="wave" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path d="M0 18q25-18 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0v28H0z" fill="#5fd0d6"/><path d="M-20 30q25-16 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0v20H-20z" fill="#0b8a97"/></svg></div>
-    <div class="topics">${TOPICS.map((t, i) => `<button class="topic" data-t="${i}" style="--c:${t.color}"><span class="pad">${pic(t.words[t.id === 'numbers' ? 2 : 0][0])}</span><b>${t.es}</b>${S.opt.en ? `<span>${t.en}</span>` : ''}<span class="stars" aria-label="${Object.keys(S.stars[t.id] || {}).length} of ${STEPS.length} stars">${STEPS.map(([k]) => starSvg(S.stars[t.id]?.[k])).join('')}</span></button>`).join('')}</div></div>
+    <div class="topics">${TOPICS.map((t, i) => `${t.level !== TOPICS[i - 1]?.level ? `<h2>${LEVELS[t.level]}</h2>` : ''}<button class="topic" data-t="${i}" style="--c:${t.color}"><span class="pad">${pic(t.words[t.id === 'numbers' ? 2 : 0][0])}</span><b>${t.es}</b>${S.opt.en ? `<span>${t.en}</span>` : ''}<span class="stars" aria-label="${Object.keys(S.stars[t.id] || {}).length} of ${STEPS.length} stars">${STEPS.map(([k]) => starSvg(S.stars[t.id]?.[k])).join('')}</span></button>`).join('')}</div></div>
     <div class="dock"><button class="big" id="mix">Mix it up</button><button class="big white" id="album">My words</button></div>`, null);
   $$('.topic').forEach(b => b.onclick = () => { fx.tap(); topic(TOPICS[b.dataset.t]); });
   $('#mix').onclick = mix; $('#album').onclick = album; $('#grown').onclick = () => gate();
@@ -309,7 +309,7 @@ function pop(t) {
 /* 5. Build: put the words of a short sentence in order. Every tile says its word, so non-readers can play. */
 function build(t) {
   const me = show(`<div class="screen play">${progress()}<div class="line"></div></div>`, () => topic(t));
-  const bare = s => s.replace(/[.,]/g, '').toLowerCase().split(' ');
+  const bare = s => s.replace(/[.,¡!¿?]/g, '').toLowerCase().split(' ');
   let q = 0;
   const ask = () => {
     const [art, es, en] = t.say[q], want = bare(es);
@@ -462,7 +462,7 @@ const OPTS = [['en', 'Show English on cards and lists'], ['slow', 'Speak Spanish
 function grown() {
   show(`<div class="screen grown">${bar('<h2>Grown-ups</h2>')}<div class="list"><h3>Voice</h3><p id="vs"></p><button class="big" id="test">Test the Spanish voice</button>
     <h3>Settings</h3>${[...OPTS, ...(canTalk && S.opt.talk ? [['talk', 'Speaking game (uses the microphone)']] : [])].map(([k, n]) => `<button class="set" role="switch" data-k="${k}" aria-checked="${!!S.opt[k]}">${n}<i></i></button>`).join('')}
-    <h3>How it teaches</h3><p>Each topic has six words. Children meet them, then hear and find them in three games, build short sentences${canTalk ? ' and practise saying the words' : ''}. “Mix it up” brings back words your child has missed. Tap any speaker twice to hear the word extra slowly.</p>
+    <h3>How it teaches</h3><p>Each topic has six words and four short sentences, and the topics get harder as you go down. All of them are open, so your child can choose. Children meet them, then hear and find them in three games, build short sentences${canTalk ? ' and practise saying the words' : ''}. “Mix it up” brings back words your child has missed. Tap any speaker twice to hear the word extra slowly.</p>
     ${installHelp()}<h3>Privacy</h3><p>No ads, purchases or accounts. Progress is saved only on this device.${canTalk ? ' The speaking game listens on this device, and doesn’t send or save your child’s voice.' : ''}</p>
     <h3>Progress</h3><button class="big white" id="reset">Erase progress and start over</button>
     <h3>Credits</h3><p>Word pictures: Fluent Emoji by Microsoft (MIT licence). Lettering: Fredoka (Open Font License).${canTalk ? ' Speech recognition: Vosk (Apache 2.0).' : ''}</p><p>Version ${VERSION}</p></div></div>`, home);
