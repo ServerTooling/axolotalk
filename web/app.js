@@ -408,7 +408,7 @@ function talk(t) {
     mic.classList.add('on'); tip.textContent = 'Listening…';
     try { ok = await hear(w.id, ids, v => mic.style.setProperty('--v', v), () => me !== turn); }
     catch (e) {
-      if (me !== turn) return;
+      console.warn('Speaking stopped:', e.name, e.message); if (me !== turn) return;
       return talkSetup(t, e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it for this app in your device or browser settings, then try again.' : e.name === 'NotFoundError' ? 'No microphone was found on this device.' : e.message === 'sound' ? 'The sound didn’t start. Close the app, open it again and try once more.' : 'Speaking couldn’t start. Check the internet connection and try again.');
     }
     if (me !== turn) return;

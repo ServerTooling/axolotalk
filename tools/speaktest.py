@@ -12,12 +12,12 @@ def wav(text):
     f=tempfile.mktemp('.wav'); subprocess.run(['espeak-ng','-v','es-419','-s','130','-w',f,text],check=True); return base64.b64encode(open(f,'rb').read()).decode()
 FAKE_MIC="""window.clip=null; navigator.mediaDevices.getUserMedia=async()=>{const c=new AudioContext(),d=c.createMediaStreamDestination();
  const b=await c.decodeAudioData(Uint8Array.from(atob(clip),x=>x.charCodeAt(0)).buffer),s=c.createBufferSource(); s.buffer=b; s.connect(d); s.start(c.currentTime+.4); return d.stream};"""
-errs=[]; right=[]; missed=[]; fooled=[]; wrongs=0
+logs=[]; errs=[]; right=[]; missed=[]; fooled=[]; wrongs=0
 with sync_playwright() as p:
     kind=sys.argv[2] if len(sys.argv)>2 else 'chromium' # webkit is the engine inside Safari
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome') if kind=='chromium' else getattr(p,kind).launch()
     g=b.new_context(viewport={'width':384,'height':780}).new_page(); g.add_init_script(FAKE_MIC); g.set_default_timeout(8000)
-    g.on('pageerror',lambda e:errs.append(str(e)))
+    g.on('pageerror',lambda e:errs.append(str(e))); g.on('console',lambda m:logs.append(m.text))
     g.goto(f'http://127.0.0.1:{srv.server_port}/index.html'); T=g.evaluate('TOPICS')[:8 if kind=='chromium' else 3]
     for i,t in enumerate(T):
         g.locator('.topic').nth(i).click(); g.locator('[data-k=talk]').click(force=True)
@@ -31,7 +31,9 @@ with sync_playwright() as p:
                 g.wait_for_selector('.mic:not(.wait)',timeout=60000)
                 g.evaluate('c=>{clip=c}',wav(text)); g.locator('.mic').click(force=True)
                 if q==0 and i==0 and text==es: g.wait_for_timeout(700); g.screenshot(path=f'{out}/speak.png')
-                g.wait_for_selector('.mic:not(.on)',timeout=15000) if not g.locator('.gate').count() else sys.exit(g.locator('.gate p').inner_text()); return g.locator('.mic.yes').count()>0
+                g.wait_for_selector('.mic:not(.on), .gate',timeout=15000)
+                if g.locator('.gate').count(): sys.exit('Speaking stopped: '+str(logs[-5:]))
+                return g.locator('.mic.yes').count()>0
             if i<3 and q<2: # a different word must not count
                 other=next(w[1] for w in t['words'] if w[1]!=es); wrongs+=1
                 if say(other): fooled.append(f'{other} for {es}'); g.wait_for_timeout(1700); continue
