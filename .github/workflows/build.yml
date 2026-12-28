@@ -1,11 +1,11 @@
 name: Build
 
-# Pull requests are built and tested. Merging to main also publishes a release named YYYY.MM.N,
-# where N counts up from 1 and restarts each month (UTC). Text and website changes don't make a release.
+# Pull requests are tested. Merging to main also puts the website live on GitHub Pages and tags a release named
+# YYYY.MM.N, where N counts up from 1 and restarts each month (UTC). Pages must be set to "GitHub Actions" once.
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'site/**', '.github/workflows/pages.yml']
+    paths-ignore: ['**.md']
   pull_request:
   workflow_dispatch:
 
@@ -17,25 +17,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }} # merges to main queue up, so numbers never clash
 
 jobs:
-  version:
-    runs-on: ubuntu-latest
-    outputs:
-      name: ${{ steps.v.outputs.name }}     # 2027.01.3, the release name
-      semver: ${{ steps.v.outputs.semver }} # 2027.1.3, because desktop installers don't allow a leading zero
-      code: ${{ steps.v.outputs.code }}     # 202701003, the always-rising number Android needs
-    steps:
-      - uses: actions/checkout@v7
-      - id: v
-        run: |
-          month=$(date -u +%Y.%m)
-          last=$(git ls-remote --tags --refs origin "refs/tags/$month.*" | sed 's/.*\.//' | grep -E '^[0-9]+$' | sort -n | tail -1 || true)
-          n=$(( ${last:-0} + 1 ))
-          y=${month%.*}; m=$((10#${month#*.}))
-          echo "name=$month.$n" >> "$GITHUB_OUTPUT"
-          echo "semver=$y.$m.$n" >> "$GITHUB_OUTPUT"
-          echo "code=$(( y * 100000 + m * 1000 + n ))" >> "$GITHUB_OUTPUT"
-          echo "Version $month.$n" >> "$GITHUB_STEP_SUMMARY"
-
   test:
     runs-on: ubuntu-latest
     steps:
@@ -44,94 +25,90 @@ jobs:
         run: |
           python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q playwright
           /tmp/venv/bin/python tools/playthrough.py
+      - run: node site/build.mjs _site
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: screenshots
           path: screenshots
 
-  android:
-    needs: version
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: echo "const VERSION = '${{ needs.version.outputs.name }}';" > web/version.js
-      - name: Build the APK
-        env:
-          KEY_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYPASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          VERSION_NAME: ${{ needs.version.outputs.name }}
-          VERSION_CODE: ${{ needs.version.outputs.code }}
-        run: |
-          export KEYSTORE="$RUNNER_TEMP/key.jks"
-          if [ -n "$KEY_BASE64" ]; then
-            echo "$KEY_BASE64" | base64 -d > "$KEYSTORE"
-          else
-            echo "::warning::No signing key is set, so this APK is signed with a throwaway key and can't update an installed copy."
-            export KEYPASS=throwaway
-            keytool -genkeypair -keystore "$KEYSTORE" -storepass "$KEYPASS" -alias test -keyalg RSA -keysize 2048 -validity 10000 -dname CN=test
-          fi
-          android/build.sh axolotalk-android.apk
-      - uses: actions/upload-artifact@v7
-        with:
-          name: axolotalk-android
-          path: axolotalk-android.apk
-          if-no-files-found: error
-
-  desktop:
-    name: desktop (${{ matrix.name }})
-    needs: version
+  speaking:
+    name: speaking (${{ matrix.browser }})
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: windows, os: windows-latest, app: win-unpacked/Axolotalk.exe }
-          - { name: mac, os: macos-latest, app: mac-universal/Axolotalk.app/Contents/MacOS/Axolotalk }
-          - { name: linux, os: ubuntu-latest, app: linux-unpacked/axolotalk, run: xvfb-run -a, flags: --no-sandbox }
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
-        working-directory: desktop
+        browser: [chromium, firefox, webkit]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng pulseaudio
+      - run: pulseaudio --start --exit-idle-time=-1 && pactl load-module module-null-sink # browsers need a sound card to start audio
+      - run: tools/get-speech-model.sh
+      - name: Speak to the app with a computer voice
+        run: |
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q playwright
+          if [ ${{ matrix.browser }} != chromium ]; then /tmp/venv/bin/playwright install --with-deps ${{ matrix.browser }} > /dev/null; fi
+          /tmp/venv/bin/python tools/speaktest.py screenshots ${{ matrix.browser }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: speaking-${{ matrix.browser }}
+          path: screenshots
+
+  package:
+    if: github.ref == 'refs/heads/main'
+    needs: [test, speaking]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        run: |
+          month=$(date -u +%Y.%m)
+          last=$(git ls-remote --tags --refs origin "refs/tags/$month.*" | sed 's/.*\.//' | grep -E '^[0-9]+$' | sort -n | tail -1 || true)
+          echo "version=$month.$(( ${last:-0} + 1 ))" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: desktop/package-lock.json
-      - run: npm ci
-      - run: |
-          npm version --no-git-tag-version ${{ needs.version.outputs.semver }}
-          echo "const VERSION = '${{ needs.version.outputs.name }}';" > ../web/version.js
-      - run: npm run dist -- -c.extraMetadata.homepage="https://github.com/$GITHUB_REPOSITORY"
-      - name: Check that the built app opens
-        run: ${{ matrix.run }} "dist/${{ matrix.app }}" ${{ matrix.flags }} --smoke-test
-      - uses: actions/upload-artifact@v7
+      - id: pages # knows the web address, so nothing here names the repository's owner
+        uses: actions/configure-pages@v6
+      - env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          node site/build.mjs _site
+          echo "const VERSION = '${{ steps.v.outputs.version }}';" > _site/play/version.js
+          mkdir _site/play/speech && cp speech/* _site/play/speech/
+          tools/get-speech-model.sh _site/play/speech
+      - uses: actions/upload-pages-artifact@v5
         with:
-          name: axolotalk-${{ matrix.name }}
-          path: |
-            desktop/dist/*.exe
-            desktop/dist/*.dmg
-            desktop/dist/*.AppImage
-            desktop/dist/*.deb
-          if-no-files-found: error
+          path: _site
+
+  # Its own job, so GitHub has the files before it looks for them and a failed deploy can be run again by itself.
+  deploy:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
 
   release:
-    if: github.event_name == 'push'
-    needs: [version, test, android, desktop]
+    needs: [package, deploy]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: axolotalk-*
-          path: files
-          merge-multiple: true
-      - run: |
-          cd files && sha256sum * > SHA256SUMS.txt
-          gh release create "$VERSION" * --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Axolotalk $VERSION" --generate-notes
+      - run: gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Axolotalk $VERSION" --generate-notes
         env:
-          VERSION: ${{ needs.version.outputs.name }}
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.package.outputs.version }}
