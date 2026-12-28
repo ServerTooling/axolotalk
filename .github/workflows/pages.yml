@@ -1,0 +1,42 @@
+name: Web version
+
+# Off until the repository variable PUBLISH_PAGES is "true" and Settings > Pages > Source is "GitHub Actions".
+# Builds plain files from this repository: the pages in site/ at the top level and the app at /play/. No server needed.
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'web/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  deploy:
+    if: vars.PUBLISH_PAGES == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - id: pages # knows the web address, so nothing here names the repository's owner
+        uses: actions/configure-pages@v6
+      - env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          node site/build.mjs _site
+          echo "const VERSION = 'web $(date -u +%Y.%m.%d) ${GITHUB_SHA::7}';" > _site/play/version.js
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v5

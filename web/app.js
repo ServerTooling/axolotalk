@@ -1,0 +1,351 @@
+'use strict';
+{
+/* ---------- small helpers ---------- */
+const app = document.getElementById('app');
+const WORDS = {};
+for (const t of TOPICS) for (const [id, es, en] of t.words) WORDS[id] = { id, es, en, topic: t.id };
+const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const pic = id => `<svg class="pic" viewBox="0 0 32 32" aria-hidden="true">${ART[id]}</svg>`;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- saved progress: stays on this device ---------- */
+const KEY = 'lolo-v1';
+const fresh = () => ({ stars: {}, words: {}, opt: { en: true, slow: true, hints: true, fx: true }, heard: {} });
+let S = fresh();
+try { const o = JSON.parse(localStorage.getItem(KEY)); if (o) S = { ...S, ...o, opt: { ...S.opt, ...o.opt } }; } catch (e) { /* start fresh */ }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* still playable */ } };
+const known = id => (S.words[id]?.r || 0) > 0;
+const mark = (id, right) => { const w = S.words[id] ||= { r: 0, w: 0 }; right ? w.r++ : w.w++; save(); };
+
+/* ---------- voice: the Android app supplies LoloVoice; a browser uses its own speech ---------- */
+const native = window.LoloVoice;
+const synth = window.speechSynthesis;
+function browserVoice(lang) {
+  const vs = synth ? synth.getVoices() : [];
+  const want = lang === 'es' ? ['es-MX', 'es-US', 'es-419', 'es'] : ['en-US', 'en'];
+  for (const w of want) { const v = vs.find(v => v.lang.replace('_', '-').startsWith(w)); if (v) return v; }
+}
+if (synth) synth.getVoices();
+function speak(text, lang = 'es', { slow = false, queue = false } = {}) {
+  const rate = lang === 'es' ? (slow ? 0.5 : S.opt.slow ? 0.75 : 0.95) : 0.95;
+  try {
+    if (native) return native.speak(text, lang, rate, queue);
+    if (!synth) return;
+    if (!queue) synth.cancel();
+    const u = new SpeechSynthesisUtterance(text), v = browserVoice(lang);
+    u.lang = lang === 'es' ? 'es-MX' : 'en-US'; if (v) u.voice = v; u.rate = rate;
+    synth.speak(u);
+  } catch (e) { /* the word is always on screen too */ }
+}
+const hush = () => { try { native ? native.stop() : synth?.cancel(); } catch (e) { /* nothing playing */ } };
+const voiceState = () => native ? native.state() : browserVoice('es') ? 'ok' : 'missing';
+// Spoken English help, for children who cannot read. Each hint plays the first two times only.
+function hint(id, text) {
+  if (!S.opt.hints || (S.heard[id] || 0) >= 2) return false;
+  S.heard[id] = (S.heard[id] || 0) + 1; save(); speak(text, 'en'); return true;
+}
+
+/* ---------- sound effects ---------- */
+let ac;
+function tone(f, at = 0, len = .16, type = 'sine', vol = .16, to) {
+  if (!S.opt.fx) return;
+  try {
+    ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
+    o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len);
+  } catch (e) { /* silent */ }
+}
+const fx = {
+  yes() { tone(660); tone(880, .1, .22); }, no() { tone(240, 0, .16, 'triangle', .1, 190); },
+  pop() { tone(420, 0, .1, 'sine', .22, 1100); }, tap() { tone(520, 0, .06, 'sine', .08); },
+  win() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .13, .3, 'triangle')); },
+};
+
+/* ---------- drawings made for this app ---------- */
+const lolo = (cls = '') => {
+  const gill = (x, y, r, l) => `<g transform="translate(${x} ${y}) rotate(${r})"><path d="M0 0Q${l / 2} -7 ${l} 0" stroke="#d81e6a" stroke-width="11" stroke-linecap="round" fill="none"/>${[.3, .52, .74, .94].map(p => `<path d="M${l * p} -3l7 -13M${l * p} -2l8 11" stroke="#ff5c98" stroke-width="6" stroke-linecap="round"/>`).join('')}</g>`;
+  const side = gill(58, 84, 208, 50) + gill(50, 104, 180, 52) + gill(58, 124, 154, 44);
+  return `<svg class="lolo ${cls}" viewBox="0 0 240 230" role="img" aria-label="Lolo the axolotl"><g class="body">
+  <path d="M150 196c44 14 66-8 58-44-20 4-18 22-50 20z" fill="#ff7fab"/>${side}<g transform="matrix(-1 0 0 1 240 0)">${side}</g>
+  <ellipse cx="120" cy="184" rx="47" ry="44" fill="#ff9dbd"/><ellipse cx="120" cy="192" rx="29" ry="32" fill="#ffd3e0"/>
+  <path d="M80 168q-22 8-26 26M160 168q22 8 26 26" stroke="#ff9dbd" stroke-width="17" stroke-linecap="round" fill="none"/>
+  <ellipse cx="120" cy="103" rx="76" ry="57" fill="#ffb0cb"/><ellipse cx="100" cy="66" rx="26" ry="8" fill="#ffd3e0" transform="rotate(-10 100 66)"/>
+  <circle cx="79" cy="102" r="12" fill="#2b1a2e"/><circle cx="161" cy="102" r="12" fill="#2b1a2e"/><circle cx="83" cy="97" r="4.500" fill="#fff"/><circle cx="165" cy="97" r="4.500" fill="#fff"/>
+  <g class="lid"><ellipse cx="79" cy="102" rx="14" ry="14" fill="#ffb0cb"/><ellipse cx="161" cy="102" rx="14" ry="14" fill="#ffb0cb"/></g>
+  <ellipse cx="62" cy="122" rx="11" ry="7" fill="#ff7fab"/><ellipse cx="178" cy="122" rx="11" ry="7" fill="#ff7fab"/>
+  <path d="M97 118q23 26 46 0z" fill="#8c1447" stroke="#8c1447" stroke-width="5" stroke-linejoin="round"/><path d="M110 127q10 7 20 0q-10 -6 -20 0z" fill="#ff7fab"/>
+  </g></svg>`;
+};
+const starSvg = on => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.500l2.900 6 6.600.9-4.800 4.600 1.200 6.500L12 17.400l-5.900 3.100 1.200-6.500L2.500 9.400l6.600-.9z" fill="${on ? '#ffd21f' : 'rgba(0,45,55,.28)'}" stroke="${on ? '#b86a00' : 'none'}" stroke-width="1.300" stroke-linejoin="round"/></svg>`;
+const spk = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9z" fill="#fff"/><path d="M16 8.500q3 3.500 0 7M18.500 6q5.500 6 0 12" stroke="#fff" stroke-width="2.200" fill="none" stroke-linecap="round"/></svg>`;
+const arrow = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const flags = () => { // papel picado banner
+  const c = ['#d81e6a', '#0b8a97', '#fff', '#e8432e', '#6b3fa0', '#fff'], n = 6, w = 400 / n;
+  return `<svg class="flags" viewBox="0 0 400 74" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6Q200 22 400 6" stroke="#7a1140" stroke-width="2.500" fill="none"/>${c.map((f, i) => {
+    const x = i * w + 5, y = 8 + 6 * Math.sin((i + .5) / n * Math.PI), h = w - 10, s = h / 6;
+    const edge = Array.from({ length: 6 }, (_, k) => `q${-s / 2} 10 ${-s} 0`).join('');
+    return `<path fill-rule="evenodd" fill="${f}" d="M${x} ${y}h${h}v42${edge}zM${x + h / 2} ${y + 9}l5 9 -5 9 -5 -9zM${x + 12} ${y + 15}l3.500 5 -3.500 5 -3.500 -5zM${x + h - 12} ${y + 15}l3.500 5 -3.500 5 -3.500 -5zM${x + h / 2 - 12} ${y + 34}a3 3 0 1 0 .1 0zM${x + h / 2 + 12} ${y + 34}a3 3 0 1 0 .1 0z"/>`; }).join('')}</svg>`;
+};
+const STEP_ART = {
+  meet: t => pic(t.words[0][0]),
+  listen: () => `<svg class="pic" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#d81e6a"/><svg x="6" y="6" width="20" height="20" viewBox="0 0 24 24">${spk.replace(/<\/?svg[^>]*>/g, '')}</svg></svg>`,
+  match: t => `<svg class="pic" viewBox="0 0 32 32"><rect x="3" y="5" width="15" height="21" rx="4" fill="#d81e6a" transform="rotate(-10 10 15)"/><rect x="13" y="6" width="16" height="22" rx="4" fill="#ffe6a6" stroke="#ffb21a" stroke-width="1.500" transform="rotate(7 21 17)"/><svg x="15" y="11" width="12" height="12" viewBox="0 0 32 32">${ART[t.words[1][0]]}</svg></svg>`,
+  pop: t => `<svg class="pic" viewBox="0 0 32 32"><circle cx="13" cy="19" r="11" fill="#bdeef7" stroke="#0b8a97" stroke-width="1.500"/><svg x="6.500" y="12.500" width="13" height="13" viewBox="0 0 32 32">${ART[t.words[2][0]]}</svg><circle cx="26" cy="9" r="4.500" fill="#bdeef7" stroke="#0b8a97" stroke-width="1.300"/><circle cx="19" cy="4" r="2.300" fill="#bdeef7" stroke="#0b8a97" stroke-width="1.100"/></svg>`,
+};
+const STEPS = [['meet', 'Meet'], ['listen', 'Listen'], ['match', 'Match'], ['pop', 'Pop']];
+
+/* ---------- screens ---------- */
+let turn = 0;          // goes up on every screen change, so old timers know to stop
+let back = null;       // what the back button does here; null means leave the app
+function show(html, onBack) {
+  turn++; back = onBack; hush(); document.getElementById('confetti').innerHTML = ''; app.innerHTML = html;
+  const b = app.querySelector('[data-back]'); if (b) b.onclick = () => { fx.tap(); back(); };
+  return turn;
+}
+window.loloBack = () => { if (!back) return false; back(); return true; };
+const $ = s => app.querySelector(s), $$ = s => [...app.querySelectorAll(s)];
+const bar = inner => `<div class="bar"><button class="round" data-back aria-label="Back">${arrow}</button>${inner}</div>`;
+const progress = () => bar(`<div class="progress"><i style="width:0"></i></div>`);
+const setProgress = p => { $('.progress i').style.width = p * 100 + '%'; };
+const sayBox = () => `<button class="say" id="say" aria-label="Hear it again"><span class="spk">${spk}</span><span><b></b></span></button>`;
+let sayTaps = 0;
+// The English is left out here on purpose: in the games the child should think in Spanish.
+function setSay(w, talk = true) {
+  const s = $('#say'); sayTaps = 0;
+  s.querySelector('b').textContent = w.es;
+  const go = slow => { speak(w.es, 'es', { slow }); s.classList.remove('talk'); void s.offsetWidth; s.classList.add('talk'); };
+  s.onclick = () => go(++sayTaps % 2 === 0); // every second tap is extra slow
+  if (talk) go(false);
+}
+
+function home() {
+  show(`<div class="screen home"><div class="sky">${flags()}<h1>Axolotalk</h1><p class="tag">¡Hola! Play with Lolo in Spanish</p>
+    <button class="grown-btn" id="grown">Grown-ups</button>${lolo()}
+    <svg class="wave" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path d="M0 18q25-18 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0v28H0z" fill="#5fd0d6"/><path d="M-20 30q25-16 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0v20H-20z" fill="#0b8a97"/></svg></div>
+    <div class="topics">${TOPICS.map((t, i) => `<button class="topic" data-t="${i}" style="--c:${t.color}"><span class="pad">${pic(t.words[t.id === 'numbers' ? 2 : 0][0])}</span><b>${t.es}</b>${S.opt.en ? `<span>${t.en}</span>` : ''}<span class="stars" aria-label="${Object.keys(S.stars[t.id] || {}).length} of 4 stars">${STEPS.map(([k]) => starSvg(S.stars[t.id]?.[k])).join('')}</span></button>`).join('')}</div></div>
+    <div class="dock"><button class="big" id="mix">Mix it up</button><button class="big white" id="album">My words</button></div>`, null);
+  $$('.topic').forEach(b => b.onclick = () => { fx.tap(); topic(TOPICS[b.dataset.t]); });
+  $('#mix').onclick = mix; $('#album').onclick = album; $('#grown').onclick = gate;
+  $('.sky .lolo').onclick = e => { speak('¡Hola! Me llamo Lolo.'); cheer(e.currentTarget); };
+}
+function cheer(el) { if (!el) return; el.classList.remove('cheer'); void el.getBoundingClientRect(); el.classList.add('cheer'); }
+
+function topic(t) {
+
+  const got = S.stars[t.id] || {}, next = STEPS.find(([k]) => !got[k])?.[0];
+  show(`<div class="screen menu" style="--c:${t.color}">${bar(`<h2>${t.es}</h2>`)}<div class="steps">${STEPS.map(([k, n]) => `<button class="step ${k === next ? 'next' : ''}" data-k="${k}"><span class="art">${STEP_ART[k](t)}</span><b>${n}</b><span class="star">${starSvg(got[k])}</span></button>`).join('')}</div>${lolo()}</div>`, home);
+  speak(t.es);
+  $$('.step').forEach(b => b.onclick = () => { fx.tap(); play(b.dataset.k, t); });
+}
+const play = (k, t) => ({ meet, listen, match, pop })[k](t);
+
+function finish(t, k) {
+  if (t) { (S.stars[t.id] ||= {})[k] = 1; save(); }
+  const nextStep = t && STEPS.find(([s]) => !S.stars[t.id][s])?.[0];
+  const all = t && !nextStep;
+  show(`<div class="screen done"><h2>¡Muy bien!</h2><p>${all ? 'You earned every star here!' : t ? 'You earned a star!' : 'Great remembering!'}</p>${lolo('cheer')}
+    <div class="stars">${t ? STEPS.map(([s]) => starSvg(S.stars[t.id][s])).join('') : starSvg(1).repeat(3)}</div>
+    <div class="row"><button class="big white" id="again">Again</button><button class="big pink" id="on">${nextStep ? 'Next game' : 'More'}</button></div></div>`, () => t ? topic(t) : home());
+  fx.win(); speak('¡Muy bien!'); confetti();
+  $('#again').onclick = () => t ? play(k, t) : mix();
+  $('#on').onclick = () => nextStep ? play(nextStep, t) : home();
+}
+function confetti() {
+  if (calm) return;
+  const c = document.getElementById('confetti'), cols = ['#d81e6a', '#0b8a97', '#fff', '#6b3fa0', '#e8432e'];
+  c.innerHTML = Array.from({ length: 36 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:${cols[i % 5]};animation-duration:${1.600 + Math.random() * 1.800}s;animation-delay:${Math.random() * .5}s"></i>`).join('');
+  setTimeout(() => { c.innerHTML = ''; }, 4200);
+}
+
+/* 1. Meet: picture cards */
+function meet(t) {
+  let i = 0, taps = 0; const ws = t.words.map(w => WORDS[w[0]]);
+  show(`<div class="screen play learn">${progress()}<button class="card" id="card"></button><div class="row"><button class="big white" id="prev">Back</button><button class="big" id="next">Next</button></div></div>`, () => topic(t));
+  const say = (slow, queue) => { const c = $('#card'); speak(ws[i].es, 'es', { slow, queue }); c.classList.remove('talk'); void c.offsetWidth; c.classList.add('talk'); };
+  const draw = () => {
+    const w = ws[i]; taps = 0;
+    $('#card').innerHTML = `<span class="art">${pic(w.id)}</span><b>${w.es}</b>${S.opt.en ? `<small>${w.en}</small>` : ''}<span class="spk">${spk}</span>`;
+    $('#prev').style.visibility = i ? '' : 'hidden'; setProgress((i + 1) / ws.length);
+    say(false, i === 0 && hint('meet', 'Listen, and say it out loud!'));
+  };
+  $('#card').onclick = () => say(++taps % 2 === 0);
+  $('#prev').onclick = () => { if (i) { i--; draw(); } };
+  $('#next').onclick = () => { fx.tap(); if (++i < ws.length) draw(); else finish(t, 'meet'); };
+  draw();
+}
+
+/* 2. Listen: hear a word, tap its picture. Starts with 2 pictures and grows to 4. */
+function listen(t) { quiz(shuffle(t.words.map(w => w[0])), t.words.map(w => w[0]), () => topic(t), () => finish(t, 'listen')); }
+function mix() { // review: words the child has met, trickiest first
+  fx.tap();
+  let pool = Object.keys(S.words).filter(id => WORDS[id]);
+  if (pool.length < 6) pool = [...new Set([...pool, ...TOPICS[0].words.map(w => w[0])])];
+  const score = id => { const w = S.words[id] || { r: 0, w: 0 }; return w.r - 2 * w.w + Math.random() * 2; };
+  quiz(shuffle([...pool].sort((a, b) => score(a) - score(b)).slice(0, 8)), pool, home, () => finish(null));
+}
+function quiz(order, pool, onBack, onEnd) {
+  const me = show(`<div class="screen play">${progress()}${sayBox()}<div class="answers"></div>${lolo('helper')}</div>`, onBack);
+  let q = 0;
+  const ask = () => {
+    const id = order[q], n = q < 2 ? 2 : q < 4 ? 3 : 4, box = $('.answers');
+    const opts = shuffle([id, ...shuffle(pool.filter(x => x !== id)).slice(0, n - 1)]);
+    box.className = 'answers n' + opts.length;
+    box.innerHTML = opts.map(o => `<button class="ans" data-id="${o}" aria-label="picture">${pic(o)}</button>`).join('');
+    const helped = q === 0 && hint('listen', 'Listen, then tap the picture!');
+    setSay(WORDS[id], !helped); if (helped) speak(WORDS[id].es, 'es', { queue: true });
+    let misses = 0, over = false;
+    $$('.ans').forEach(b => b.onclick = async () => {
+      if (over) return;
+      if (b.dataset.id === id) {
+        over = true; b.classList.add('yes'); fx.yes(); cheer($('.lolo')); mark(id, misses === 0);
+        speak(WORDS[id].es, 'es', { queue: true }); setProgress((q + 1) / order.length);
+        await wait(1700); if (me !== turn) return;
+        if (++q < order.length) ask(); else onEnd();
+      } else { // gently name what was tapped, then repeat the question
+        if (b.classList.contains('no')) return;
+        misses++; b.classList.add('no'); fx.no(); speak(WORDS[b.dataset.id].es);
+        await wait(1500); if (me !== turn || over) return;
+        speak(WORDS[id].es); $$('.ans').find(x => x.dataset.id === id).classList.add('hint');
+      }
+    });
+  };
+  ask();
+}
+
+/* 3. Match: turn over cards to pair each spoken word with its picture */
+function match(t) {
+  const ids = shuffle(t.words.map(w => w[0])), rounds = [ids.slice(0, 3), ids.slice(3)];
+  const me = show(`<div class="screen play">${progress()}<div class="cards"></div></div>`, () => topic(t));
+  let r = 0, found = 0;
+  hint('match', 'Find the word and the picture that go together!');
+  const deal = () => {
+    const cards = shuffle(rounds[r].flatMap(id => [[id, 'p'], [id, 's']]));
+    $('.cards').innerHTML = cards.map(([id, k]) => `<button class="mc" data-id="${id}" data-k="${k}" aria-label="card"><svg class="back" viewBox="0 0 60 60"><path fill="#ff7fab" d="M30 4l9 17 17 9-17 9-9 17-9-17-17-9 17-9z"/><circle cx="30" cy="30" r="7" fill="#ffd21f"/></svg><span class="face">${k === 'p' ? pic(id) : `<span class="ico">${spk}</span><b>${WORDS[id].es}</b>`}</span></button>`).join('');
+    let first = null, busy = false;
+    $$('.mc').forEach(c => c.onclick = async () => {
+      if (c.dataset.k === 's' && c.classList.contains('open')) speak(WORDS[c.dataset.id].es);
+      if (busy || c.classList.contains('open')) return;
+      c.classList.add('open'); fx.tap(); if (c.dataset.k === 's') speak(WORDS[c.dataset.id].es);
+      if (!first) { first = c; return; }
+      const a = first; first = null;
+      if (a.dataset.id === c.dataset.id) {
+        [a, c].forEach(x => x.classList.add('done', 'now')); fx.yes(); found++; setProgress(found / 6); mark(c.dataset.id, true);
+        speak(WORDS[c.dataset.id].es, 'es', { queue: c.dataset.k === 's' });
+        if (found % 3) return;
+        await wait(1800); if (me !== turn) return;
+        if (++r < 2) deal(); else finish(t, 'match');
+      } else {
+        busy = true; await wait(1700); if (me !== turn) return;
+        [a, c].forEach(x => x.classList.remove('open')); busy = false;
+      }
+    });
+  };
+  deal();
+}
+
+/* 4. Pop: find both bubbles that show the word */
+function pop(t) {
+  const ids = t.words.map(w => w[0]), order = shuffle(ids);
+  const me = show(`<div class="screen play">${progress()}${sayBox()}<div class="sea"></div></div>`, () => topic(t));
+  const sea = $('.sea'); let q = 0, bubs = [], last = 0;
+  const ask = () => {
+    const id = order[q], W = sea.clientWidth, H = sea.clientHeight, size = Math.min(142, W * .31, H * .29);
+    const show6 = shuffle([id, id, ...shuffle(ids.filter(x => x !== id)).slice(0, 4)]);
+    sea.innerHTML = show6.map(o => `<button class="bub" data-id="${o}" aria-label="bubble" style="width:${size}px;height:${size}px">${pic(o)}</button>`).join('');
+    const cw = W / 2, ch = H / 3;
+    bubs = $$('.bub').map((el, i) => { const a = Math.random() * 6.28, v = calm ? 0 : 22 + q * 3;
+      return { el, size, x: (i % 2) * cw + (cw - size) * (.25 + Math.random() * .5), y: Math.floor(i / 2) * ch + (ch - size) * .5, vx: Math.cos(a) * v, vy: Math.sin(a) * v }; });
+    bubs.forEach(place);
+    const helped = q === 0 && hint('pop', 'Pop the two bubbles that match the word!');
+    setSay(WORDS[id], !helped); if (helped) speak(WORDS[id].es, 'es', { queue: true });
+    let left = 2, misses = 0;
+    bubs.forEach(b => b.el.onpointerdown = b.el.onclick = async () => {
+      if (b.gone || !left) return;
+      if (b.el.dataset.id === id) {
+        b.gone = true; b.el.classList.add('pop'); fx.pop(); left--;
+        if (left) return;
+        fx.yes(); mark(id, misses === 0); speak(WORDS[id].es); setProgress((q + 1) / order.length);
+        await wait(1300); if (me !== turn) return;
+        if (++q < order.length) ask(); else finish(t, 'pop');
+      } else {
+        if (b.el.classList.contains('dim')) return;
+        misses++; b.el.classList.add('dim'); fx.no(); speak(WORDS[b.el.dataset.id].es);
+        await wait(1500); if (me !== turn || !left) return;
+        speak(WORDS[id].es); if (misses > 1) bubs.forEach(x => x.el.dataset.id === id && x.el.classList.add('hint'));
+      }
+    });
+  };
+  const place = b => { b.el.style.transform = `translate(${b.x}px,${b.y}px)`; };
+  const step = now => {
+    if (me !== turn) return;
+    const dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
+    const W = sea.clientWidth, H = sea.clientHeight, live = bubs.filter(b => !b.gone);
+    for (const b of live) {
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      if (b.x < 4) { b.x = 4; b.vx = Math.abs(b.vx); } if (b.x > W - b.size - 4) { b.x = W - b.size - 4; b.vx = -Math.abs(b.vx); }
+      if (b.y < 4) { b.y = 4; b.vy = Math.abs(b.vy); } if (b.y > H - b.size - 4) { b.y = H - b.size - 4; b.vy = -Math.abs(b.vy); }
+    }
+    for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) { // bubbles bounce off each other
+      const a = live[i], b = live[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, over = a.size - d;
+      if (over > 0) {
+        const nx = dx / d, ny = dy / d, rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+        a.x -= nx * over / 2; a.y -= ny * over / 2; b.x += nx * over / 2; b.y += ny * over / 2;
+        if (rel < 0) { a.vx += rel * nx; a.vy += rel * ny; b.vx -= rel * nx; b.vy -= rel * ny; }
+      }
+    }
+    live.forEach(place); requestAnimationFrame(step);
+  };
+  ask(); if (!calm) requestAnimationFrame(step);
+}
+
+/* My words: fills up as the child gets words right */
+function album() {
+  fx.tap();
+  const n = Object.keys(WORDS).filter(known).length;
+  show(`<div class="screen album">${bar(`<h2>My words: ${n} of ${Object.keys(WORDS).length}</h2>`)}<div class="list">${TOPICS.map(t => `<h3>${t.es}</h3><div class="grid" style="--c:${t.color}">${t.words.map(([id, es, en]) => `<button class="w ${known(id) ? '' : 'off'}" data-id="${id}">${pic(id)}${known(id) ? `${es}${S.opt.en ? `<small>${en}</small>` : ''}` : '?'}</button>`).join('')}</div>`).join('')}</div></div>`, home);
+  $$('.w').forEach(b => b.onclick = () => known(b.dataset.id) ? speak(WORDS[b.dataset.id].es) : fx.no());
+}
+
+/* Grown-ups: behind a sum, so small children don't wander in */
+function gate() {
+  const a = 6 + Math.floor(Math.random() * 4), b = 6 + Math.floor(Math.random() * 4), right = a * b;
+  const opts = shuffle([right, right + 6, right - 7, right + 11]);
+  show(`<div class="screen gate"><h2>For grown-ups</h2><p>What is ${a} × ${b}?</p><div class="opts">${opts.map(o => `<button class="big white">${o}</button>`).join('')}</div><button class="big" data-back style="flex:none">Go back</button></div>`, home);
+  $$('.opts button').forEach(x => x.onclick = () => +x.textContent === right ? grown() : home());
+}
+/* Installing from the web page. The Android and desktop apps are installed already. */
+let installPrompt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
+function installHelp() {
+  const web = location.protocol === 'https:' && !native && window.top === window && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone;
+  if (!web) return '';
+  const apple = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if (apple) return '<h3>Install</h3><p>In Safari, tap Share, then “Add to Home Screen”. It then opens like any other app and works offline.</p>';
+  return installPrompt ? '<h3>Install</h3><button class="big" id="install">Install Axolotalk on this device</button>' : '';
+}
+const OPTS = [['en', 'Show English on cards and lists'], ['slow', 'Speak Spanish slowly'], ['hints', 'Spoken English help in games'], ['fx', 'Sound effects']];
+function grown() {
+  show(`<div class="screen grown">${bar('<h2>Grown-ups</h2>')}<div class="list"><h3>Voice</h3><p id="vs"></p><button class="big" id="test">Test the Spanish voice</button>${native ? '<button class="big white" id="inst">Get a Spanish voice</button>' : ''}
+    <h3>Settings</h3>${OPTS.map(([k, n]) => `<button class="set" role="switch" data-k="${k}" aria-checked="${!!S.opt[k]}">${n}<i></i></button>`).join('')}
+    <h3>How it teaches</h3><p>Each topic has six words. Children meet them, then hear and find them in three games. “Mix it up” brings back words your child has missed. Tap any speaker twice to hear the word extra slowly.</p>
+    ${installHelp()}<h3>Privacy</h3><p>No ads, purchases or accounts. Progress is saved only on this device.</p>
+    <h3>Progress</h3><button class="big white" id="reset">Erase progress and start over</button>
+    <h3>Credits</h3><p>Word pictures: Fluent Emoji by Microsoft (MIT licence). Lettering: Fredoka (Open Font License).</p><p>Version ${VERSION}</p></div></div>`, home);
+  const me = turn;
+  const vs = () => { if (me !== turn) return; const s = voiceState(); $('#vs').textContent = s === 'ok' ? 'A Spanish voice is ready on this device.' : s === 'loading' ? 'Checking for a Spanish voice…' : native ? 'No Spanish voice found yet. Tap “Get a Spanish voice”, choose Spanish, then come back here.' : 'No Spanish voice found on this device. You can add one in its language or speech settings. Until then, the games work by reading.'; setTimeout(vs, 1500); };
+  vs();
+  $('#test').onclick = () => speak('¡Hola! Me llamo Lolo. ¿Jugamos?');
+  if ($('#install')) $('#install').onclick = e => { installPrompt.prompt(); installPrompt = null; e.currentTarget.remove(); };
+  if (native) $('#inst').onclick = () => native.install();
+  $$('.set').forEach(b => b.onclick = () => { const k = b.dataset.k; S.opt[k] = !S.opt[k]; b.setAttribute('aria-checked', S.opt[k]); save(); });
+  let sure = false;
+  $('#reset').onclick = e => { if (!sure) { sure = true; e.currentTarget.textContent = 'Tap again to erase everything'; return; } const opt = S.opt; S = fresh(); S.opt = opt; save(); home(); };
+}
+document.addEventListener('visibilitychange', () => document.hidden && hush());
+if (location.protocol === 'https:' && window.top === window && navigator.serviceWorker) navigator.serviceWorker.register('sw.js').catch(() => { /* works online only */ });
+document.addEventListener('contextmenu', e => e.preventDefault());
+home();
+}
