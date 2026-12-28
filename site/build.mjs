@@ -10,20 +10,23 @@ const base = (process.env.SITE_URL || site.url).replace(/\/+$/, '');
 const read = f => fs.readFileSync(path.join(here, f), 'utf8');
 
 // Words and pictures come from the app, so the site and the app always match.
-const { TOPICS, ART } = new Function(['words.js', 'art.js'].map(f => fs.readFileSync(path.join(app, f), 'utf8')).join('\n') + '\nreturn { TOPICS, ART };')();
+const { TOPICS, ART, LEVELS } = new Function(['words.js', 'art.js'].map(f => fs.readFileSync(path.join(app, f), 'utf8')).join('\n') + '\nreturn { TOPICS, ART, LEVELS };')();
 const SAY = JSON.parse(read('pronunciation.json'));
 const count = TOPICS.reduce((n, t) => n + t.words.length, 0);
 const sentences = TOPICS.reduce((n, t) => n + t.say.length, 0);
 const pic = id => `<svg viewBox="0 0 32 32" aria-hidden="true">${ART[id]}</svg>`;
 const lolo = read('assets/lolo.svg'), flags = read('assets/flags.svg'), wave = read('assets/wave.svg');
 
+// Topics under the name of their level, in the app's order.
+const levels = (draw, tag) => Object.entries(LEVELS).map(([n, name]) => `<${tag} class="level">Level ${n}: ${name}</${tag}>\n${draw(TOPICS.filter(t => t.level === +n))}`).join('\n');
+
 const parts = {
   name: site.name, count, sentences, topicCount: TOPICS.length, lolo, flags, wave,
-  topicTiles: TOPICS.map(t => `<li><a href="spanish-words-for-kids.html#${t.id}"><span class="pad" style="background:${t.color}">${pic(t.words[t.id === 'numbers' ? 2 : 0][0])}</span><b lang="es">${t.es}</b>${t.en}</a></li>`).join('\n'),
-  topicLinks: TOPICS.map(t => `<a href="#${t.id}">${t.en}</a>`).join('\n'),
-  wordSections: TOPICS.map(t => `<section class="topic" id="${t.id}" style="--c:${t.color}"><h2>${t.en} <span lang="es">${t.es}</span></h2><ul class="words">${t.words.map(([id, es, en]) => {
+  topicTiles: TOPICS.filter(t => t.level === 1).map(t => `<li><a href="spanish-words-for-kids.html#${t.id}"><span class="pad" style="background:${t.color}">${pic(t.words[t.id === 'numbers' ? 2 : 0][0])}</span><b lang="es">${t.es}</b>${t.en}</a></li>`).join('\n'),
+  topicLinks: levels(ts => ts.map(t => `<a href="#${t.id}">${t.en}</a>`).join('\n'), 'b'),
+  wordSections: levels(ts => ts.map(t => `<section class="topic" id="${t.id}" style="--c:${t.color}"><h3>${t.en} <span lang="es">${t.es}</span></h3><ul class="words">${t.words.map(([id, es, en]) => {
     if (!SAY[id]) throw new Error('No pronunciation for ' + id);
-    return `<li>${pic(id)}<b lang="es">${es}</b><span>${en}</span><small>${SAY[id]}</small><button type="button" data-say="${es}" aria-label="Hear ${es}">Hear it</button></li>`; }).join('\n')}</ul></section>`).join('\n'),
+    return `<li>${pic(id)}<b lang="es">${es}</b><span>${en}</span><small>${SAY[id]}</small><button type="button" data-say="${es}" aria-label="Hear ${es}">Hear it</button></li>`; }).join('\n')}</ul></section>`).join('\n'), 'h2'),
 };
 const fill = (s, extra = {}) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => { const v = extra[k] ?? parts[k]; if (v === undefined) throw new Error('Unknown {{' + k + '}}'); return v; });
 
