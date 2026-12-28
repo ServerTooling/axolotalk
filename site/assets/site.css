@@ -35,7 +35,7 @@ img,svg{display:block;max-width:100%}
 .btn.white{background:#fff;color:var(--ink)}
 .btn:active{transform:translateY(4px);box-shadow:0 1px 0 rgba(60,0,30,.35)}
 .water{background:var(--water);color:#fff;padding-block:clamp(36px,5vw,64px)}
-.shots{list-style:none;margin:28px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
+.shots{list-style:none;margin:28px 0 0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:20px}
 .shots img{width:100%;height:auto;border-radius:24px;border:5px solid var(--deep);margin-bottom:12px}
 .shots b{display:block;font-size:22px;font-weight:600}
 .paper{background:var(--paper);padding-block:clamp(36px,5vw,64px)}
@@ -68,7 +68,7 @@ dt{font-weight:600}
 dt,dd{margin:0;padding:10px 0;border-bottom:2px solid #f0e2c4}
 footer{color:#fff;padding-block:32px}
 footer a{margin-right:16px;display:inline-block;padding-block:6px}
-@media(max-width:860px){.shots{grid-template-columns:repeat(2,minmax(0,1fr))}.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.words{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:600px){.hero .in,.two{grid-template-columns:minmax(0,1fr)}.hero .in>div{padding-bottom:0}.lolo{max-width:290px}.words{grid-template-columns:repeat(2,minmax(0,1fr))}dl{grid-template-columns:minmax(0,1fr)}dt{border:0;padding-bottom:0}dd{padding-top:0}}
+@media(max-width:860px){.shots{grid-template-columns:repeat(3,minmax(0,1fr))}.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.words{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.shots{grid-template-columns:repeat(2,minmax(0,1fr))}.hero .in,.two{grid-template-columns:minmax(0,1fr)}.hero .in>div{padding-bottom:0}.lolo{max-width:290px}.words{grid-template-columns:repeat(2,minmax(0,1fr))}dl{grid-template-columns:minmax(0,1fr)}dt{border:0;padding-bottom:0}dd{padding-top:0}}
 @media(max-width:400px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media print{.top,footer,.words button,.jump,.fine,.acts{display:none}body,.sun,.paper{background:#fff}.topic{break-inside:avoid;margin-bottom:20px}.words{grid-template-columns:repeat(6,minmax(0,1fr))}.words li{border:2px solid var(--c);background:none}.words svg{width:44px;height:44px}}
