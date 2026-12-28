@@ -1,7 +1,7 @@
 # Axolotalk
 
 A free, ad-free app that helps young children learn languages, with a pink axolotl named Lolo.
-The first course is Spanish for English speakers: 48 words in 8 topics, picture cards and three games.
+The first course is Spanish for English speakers: 48 words and 32 short sentences in 8 topics, with picture cards, games and, on the web version, speaking practice.
 No ads, purchases or accounts. Progress stays on the device.
 
 ## Install
@@ -22,6 +22,7 @@ The app speaks with the device's own Spanish voice. If there isn't one, add it i
 - `web/`: the whole app. Open `web/index.html` to play it. Word lists are in `web/words.js`.
 - `android/`: Android wrapper and `build.sh`. It asks for no permissions, not even internet.
 - `desktop/`: Windows, Mac and Linux wrapper. `npm install && npm start`.
+- `speech/`: speech recognition that runs on the device, for the speaking game.
 - `site/`: pages that help parents find the app. `node site/build.mjs _site` builds them.
 - `tools/`: makes the pictures, font file and icons, and plays through the app as a test.
 - `.github/workflows/build.yml`: builds and tests everything, and releases it on each merge to `main`.

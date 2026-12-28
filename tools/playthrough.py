@@ -47,6 +47,20 @@ with sync_playwright() as p:
             for k in range(2): g.locator(f'.bub[data-id={t}]:not(.pop)').first.dispatch_event('pointerdown')
             g.wait_for_timeout(1500)
         assert g.locator('.done').count(),'pop end'
+        g.click('#on'); g.wait_for_timeout(300)
+        for q in range(4):
+            want=[w.strip('.,').lower() for w in g.evaluate(f'TOPICS[{i}].say[{q}][1]').split()]
+            tap=lambda w: g.locator('.tile:not(.used)',has_text=re.compile(f'^{w}$')).first.click()
+            if q==2:
+                for w in reversed(want): tap(w)
+                g.wait_for_timeout(1600); assert g.locator('.slot.full').count()<len(want),'wrong order must be handed back'
+                if shot: s('build')
+                want=[w for w,x in zip(want,g.locator('.slot').all_inner_texts()) if not x]
+            for w in want: tap(w)
+            g.wait_for_timeout(1000)
+            if shot and q==0: s('build_done')
+            g.wait_for_timeout(2500)
+        assert g.locator('.done').count(),'build end'
         assert g.locator('#on').inner_text()=='More'; g.click('#on'); g.wait_for_timeout(200)
     run(0,True)
     s('home2')
