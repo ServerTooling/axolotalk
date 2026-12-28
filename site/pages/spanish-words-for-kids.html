@@ -1,0 +1,25 @@
+<section class="sun"><div class="in"><h1>{{count}} first Spanish words for kids</h1>
+<p class="lead">These are the words {{name}} teaches first: things a young child can point at, hold or eat, plus colors and the numbers one to six. Each has its picture, its meaning and a guide to saying it. The part in capitals is the part you say louder.</p>
+<nav class="jump" aria-label="Topics">
+{{topicLinks}}
+</nav><p class="fine" id="voice">“Hear it” uses your device’s own Spanish voice. You can print this page as a picture list for the fridge.</p></div></section>
+<div class="paper"><div class="in">
+{{wordSections}}
+<section class="text"><h2>Why do most words start with <i lang="es">el</i> or <i lang="es">la</i>?</h2>
+<p>Both mean “the”. Spanish naming words come in two groups, and each group has its own “the”, so it helps to learn the pair together: <i lang="es">el perro</i>, <i lang="es">la vaca</i>. Many <i lang="es">el</i> words end in <i lang="es">o</i> and many <i lang="es">la</i> words end in <i lang="es">a</i>, but not all. On this list, <i lang="es">la mano</i> (the hand) breaks the pattern.</p>
+<h2>Words change from place to place</h2>
+<p>This list and its guide follow Latin American Spanish. A banana is <i lang="es">el plátano</i> in Mexico, but you may hear <i lang="es">la banana</i> or <i lang="es">el guineo</i> elsewhere. In most of Spain, the <i lang="es">z</i> in <i lang="es">zapato</i> sounds like the “th” in “think”. If your family says a word differently, teach your family’s word.</p>
+<p class="acts"><a class="btn" href="play/index.html">Play with these words</a> <a class="btn white" href="teach-kids-spanish.html">How to teach them</a></p></section></div></div>
+<script>
+{
+  const synth = window.speechSynthesis, note = document.getElementById('voice');
+  const voice = () => { const all = synth ? synth.getVoices() : []; for (const l of ['es-MX', 'es-US', 'es-419', 'es']) { const v = all.find(v => v.lang.replace('_', '-').startsWith(l)); if (v) return v; } };
+  if (synth) synth.getVoices();
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-say]'); if (!b) return;
+    const v = voice();
+    if (!v) { b.textContent = 'No voice here'; note.textContent = 'This browser has no Spanish voice, so “Hear it” can’t play. The guide under each word still shows how to say it.'; return; }
+    synth.cancel(); const u = new SpeechSynthesisUtterance(b.dataset.say); u.voice = v; u.lang = v.lang; u.rate = .75; synth.speak(u);
+  });
+}
+</script>
