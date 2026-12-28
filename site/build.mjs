@@ -7,6 +7,8 @@ if (!out) throw new Error('Usage: node build.mjs OUT_DIR');
 const site = JSON.parse(fs.readFileSync(path.join(here, 'site.json'), 'utf8'));
 const app = process.env.APP_WEB || path.resolve(here, site.app);
 const base = (process.env.SITE_URL || site.url).replace(/\/+$/, '');
+// GitHub Actions sets GITHUB_REPOSITORY, so the download link follows the repository if it moves.
+const downloads = process.env.GITHUB_REPOSITORY ? `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/latest` : '';
 const read = f => fs.readFileSync(path.join(here, f), 'utf8');
 
 // Words and pictures come from the app, so the site and the app always match.
@@ -26,9 +28,11 @@ const parts = {
   status: site.googlePlayUrl
     ? `<a class="btn white" href="${site.googlePlayUrl}">Get it on Google Play</a>`
     : '',
-  androidNote: site.googlePlayUrl
+  installNote: site.googlePlayUrl
     ? 'The Android app is free on Google Play.'
-    : 'The Android app is still being tested and isn’t on Google Play yet. You can play the same games in your browser now.',
+    : downloads
+      ? `Early versions for Android, Windows, Mac and Linux are <a href="${downloads}">free to download</a>. On an iPhone or iPad, add the browser version to your Home Screen.`
+      : 'You can play in your browser now, with nothing to install.',
 };
 const fill = (s, extra = {}) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => { const v = extra[k] ?? parts[k]; if (v === undefined) throw new Error('Unknown {{' + k + '}}'); return v; });
 
@@ -46,7 +50,7 @@ for (const p of PAGES) {
   const title = fill(p.title), about = fill(p.about);
   const data = [];
   if (p.file === 'index.html') data.push({ '@type': 'WebSite', name: site.name, ...(base && { url: base + '/' }) },
-    { '@type': 'SoftwareApplication', name: site.name, description: about, applicationCategory: 'EducationalApplication', operatingSystem: site.googlePlayUrl ? 'Android, Web' : 'Web', offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' }, ...(base && { url: base + '/play/' }), ...(site.googlePlayUrl && { installUrl: site.googlePlayUrl }) });
+    { '@type': 'SoftwareApplication', name: site.name, description: about, applicationCategory: 'EducationalApplication', operatingSystem: downloads ? 'Android, Windows, macOS, Linux, Web' : site.googlePlayUrl ? 'Android, Web' : 'Web', offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' }, ...(base && { url: base + '/play/' }), ...(site.googlePlayUrl && { installUrl: site.googlePlayUrl }), ...(downloads && { downloadUrl: downloads }) });
   if (p.article) data.push({ '@type': 'Article', headline: title, description: about, dateModified: site.updated, author: { '@type': 'Organization', name: site.name, ...(base && { url: base + '/' }) }, ...(base && { image: base + '/share.png' }) });
   const head = [
     `<title>${title}</title>`, `<meta name="description" content="${about}">`,
