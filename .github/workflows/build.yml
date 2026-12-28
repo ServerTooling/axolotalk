@@ -79,6 +79,7 @@ jobs:
           if-no-files-found: error
 
   desktop:
+    name: desktop (${{ matrix.name }})
     needs: version
     strategy:
       fail-fast: false
