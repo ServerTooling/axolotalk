@@ -361,8 +361,8 @@ async function hear(id, ids, onLevel, isOver) {
   let stream, node, src, rec;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
-    await resumed;
     const model = await startEngine();
+    await Promise.race([resumed, wait(4000).then(() => { throw new Error('sound'); })]); // some browsers never answer
     const noun = x => WORDS[x].es.split(' ').pop();
     rec = new model.KaldiRecognizer(micCtx.sampleRate, JSON.stringify([...new Set(ids.flatMap(x => [WORDS[x].es, noun(x)])), '[unk]']));
     return await new Promise(done => {
@@ -399,6 +399,9 @@ function talk(t) {
     const helped = q === 0 && hint('talk', 'Tap the microphone, then say the word!');
     setSay(w, !helped); if (helped) speak(w.es, 'es', { queue: true });
   };
+  busy = true; mic.classList.add('wait'); // the recognizer takes a few seconds to wake up after the app is opened
+  startEngine().then(() => { if (me === turn) { busy = false; mic.classList.remove('wait'); tip.textContent = 'Tap, then say it'; } },
+    () => { if (me === turn) talkSetup(t, 'Speaking couldn’t start. Check the internet connection and try again.'); });
   mic.onclick = async () => {
     if (busy) return; busy = true; hush();
     const w = WORDS[order[q]]; let ok = false;
@@ -406,7 +409,7 @@ function talk(t) {
     try { ok = await hear(w.id, ids, v => mic.style.setProperty('--v', v), () => me !== turn); }
     catch (e) {
       if (me !== turn) return;
-      return talkSetup(t, e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it for this app in your device or browser settings, then try again.' : e.name === 'NotFoundError' ? 'No microphone was found on this device.' : 'Speaking couldn’t start. Check the internet connection and try again.');
+      return talkSetup(t, e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it for this app in your device or browser settings, then try again.' : e.name === 'NotFoundError' ? 'No microphone was found on this device.' : e.message === 'sound' ? 'The sound didn’t start. Close the app, open it again and try once more.' : 'Speaking couldn’t start. Check the internet connection and try again.');
     }
     if (me !== turn) return;
     mic.classList.remove('on'); mic.style.removeProperty('--v');
@@ -418,7 +421,7 @@ function talk(t) {
       if (tries > 1) skip();
     }
   };
-  ask();
+  ask(); if (busy) { tip.textContent = 'One moment…'; mic.classList.add('wait'); }
 }
 function talkSetup(t, problem) {
   const me = show(`<div class="screen gate"><h2>Ask a grown-up</h2><p>${problem || 'The speaking game uses the microphone and needs one download of about 45 MB, so Wi-Fi is best. The listening happens on this device. Your child’s voice isn’t sent or saved.'}</p>

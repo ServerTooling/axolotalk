@@ -132,6 +132,7 @@ svg{display:block}
 .speak .art{flex:1;min-height:80px;max-height:230px;aspect-ratio:1;background:var(--paper);border-radius:40px;padding:20px;box-shadow:0 7px 0 rgba(0,40,50,.35)}
 .mic{--v:0;flex:none;width:112px;height:112px;border-radius:50%;background:#6b3fa0;display:grid;place-items:center;border:5px solid #fff;box-shadow:0 0 0 calc(var(--v)*34px) rgba(255,255,255,.4)}
 .mic svg{width:62px;height:62px}
+.mic.wait{opacity:.45}
 .mic.on{background:var(--pink)}
 .mic.yes{background:#0b7d45;animation:hop .5s}
 .tip{color:#fff;font-size:20px;text-align:center;min-height:1.35em}

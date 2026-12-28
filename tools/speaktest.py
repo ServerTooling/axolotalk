@@ -28,9 +28,10 @@ with sync_playwright() as p:
         for q in range(6):
             es=g.locator('#say b').inner_text()
             def say(text):
+                g.wait_for_selector('.mic:not(.wait)',timeout=60000)
                 g.evaluate('c=>{clip=c}',wav(text)); g.locator('.mic').click(force=True)
                 if q==0 and i==0 and text==es: g.wait_for_timeout(700); g.screenshot(path=f'{out}/speak.png')
-                g.wait_for_selector('.mic:not(.on)',timeout=15000); return g.locator('.mic.yes').count()>0
+                g.wait_for_selector('.mic:not(.on)',timeout=15000) if not g.locator('.gate').count() else sys.exit(g.locator('.gate p').inner_text()); return g.locator('.mic.yes').count()>0
             if i<3 and q<2: # a different word must not count
                 other=next(w[1] for w in t['words'] if w[1]!=es); wrongs+=1
                 if say(other): fooled.append(f'{other} for {es}'); g.wait_for_timeout(1700); continue
