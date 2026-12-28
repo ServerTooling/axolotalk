@@ -25,6 +25,7 @@ jobs:
         run: |
           python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q playwright
           /tmp/venv/bin/python tools/playthrough.py
+          /tmp/venv/bin/python tools/storytest.py
       - run: node site/build.mjs _site
       - uses: actions/upload-artifact@v7
         if: always()

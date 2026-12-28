@@ -1,7 +1,7 @@
 // Keeps a copy of the app on the device so the installed web version works offline.
 importScripts('version.js'); // a new version number refreshes the copy
 const CACHE = 'axolotalk-' + VERSION;
-const FILES = ['./', 'index.html', 'app.css', 'font.css', 'version.js', 'words.js', 'art.js', 'app.js', 'app.webmanifest', 'icon-192.png', 'icon-512.png'];
+const FILES = ['./', 'index.html', 'app.css', 'font.css', 'version.js', 'words.js', 'stories.js', 'art.js', 'app.js', 'app.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
   .then(ks => Promise.all(ks.filter(k => k.startsWith('axolotalk-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
