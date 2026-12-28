@@ -63,7 +63,7 @@ const STORIES = [
     { q: '¿Qué tiene el pato?', en: 'What does the duck have?', a: 'barco', not: ['avion', 'carro'] },
     [['viento', 'barco'], 'El viento mueve el barco.', 'The wind moves the boat.'],
     [['lolo', 'pato', 'playa'], '¡Lolo y el pato llegan a la playa!', 'Lolo and the duck reach the beach!'],
-    [['luna', 'estrella'], 'De noche miran la luna y las estrellas.', 'At night they look at the moon and the stars.'],
+    [['lolo', 'luna', 'estrella'], 'De noche miran la luna y las estrellas.', 'At night they look at the moon and the stars.'],
     { q: '¿Qué miran de noche?', en: 'What do they look at at night?', a: 'luna', not: ['sol', 'arcoiris'] },
     [['lolo', 'dormir'], 'Buenas noches, Lolo.', 'Good night, Lolo.'],
   ] },
