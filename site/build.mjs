@@ -1,5 +1,5 @@
 // Builds the website into the folder you name: node build.mjs OUT_DIR
-// The app's name, web address and Google Play link are set once, in site.json.
+// The app's name and web address are set once, in site.json.
 import fs from 'node:fs';
 import path from 'node:path';
 const here = import.meta.dirname, out = process.argv[2];
@@ -7,8 +7,6 @@ if (!out) throw new Error('Usage: node build.mjs OUT_DIR');
 const site = JSON.parse(fs.readFileSync(path.join(here, 'site.json'), 'utf8'));
 const app = process.env.APP_WEB || path.resolve(here, site.app);
 const base = (process.env.SITE_URL || site.url).replace(/\/+$/, '');
-// GitHub Actions sets GITHUB_REPOSITORY, so the download link follows the repository if it moves.
-const downloads = process.env.GITHUB_REPOSITORY ? `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/latest` : '';
 const read = f => fs.readFileSync(path.join(here, f), 'utf8');
 
 // Words and pictures come from the app, so the site and the app always match.
@@ -25,14 +23,6 @@ const parts = {
   wordSections: TOPICS.map(t => `<section class="topic" id="${t.id}" style="--c:${t.color}"><h2>${t.en} <span lang="es">${t.es}</span></h2><ul class="words">${t.words.map(([id, es, en]) => {
     if (!SAY[id]) throw new Error('No pronunciation for ' + id);
     return `<li>${pic(id)}<b lang="es">${es}</b><span>${en}</span><small>${SAY[id]}</small><button type="button" data-say="${es}" aria-label="Hear ${es}">Hear it</button></li>`; }).join('\n')}</ul></section>`).join('\n'),
-  status: site.googlePlayUrl
-    ? `<a class="btn white" href="${site.googlePlayUrl}">Get it on Google Play</a>`
-    : '',
-  installNote: site.googlePlayUrl
-    ? 'The Android app is free on Google Play.'
-    : downloads
-      ? `Early versions for Android, Windows, Mac and Linux are <a href="${downloads}">free to download</a>. On an iPhone or iPad, add the browser version to your Home Screen.`
-      : 'You can play in your browser now, with nothing to install.',
 };
 const fill = (s, extra = {}) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => { const v = extra[k] ?? parts[k]; if (v === undefined) throw new Error('Unknown {{' + k + '}}'); return v; });
 
@@ -50,7 +40,7 @@ for (const p of PAGES) {
   const title = fill(p.title), about = fill(p.about);
   const data = [];
   if (p.file === 'index.html') data.push({ '@type': 'WebSite', name: site.name, ...(base && { url: base + '/' }) },
-    { '@type': 'SoftwareApplication', name: site.name, description: about, applicationCategory: 'EducationalApplication', operatingSystem: downloads ? 'Android, Windows, macOS, Linux, Web' : site.googlePlayUrl ? 'Android, Web' : 'Web', offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' }, ...(base && { url: base + '/play/' }), ...(site.googlePlayUrl && { installUrl: site.googlePlayUrl }), ...(downloads && { downloadUrl: downloads }) });
+    { '@type': 'WebApplication', name: site.name, description: about, applicationCategory: 'EducationalApplication', operatingSystem: 'Any', browserRequirements: 'Needs JavaScript', offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' }, ...(base && { url: base + '/play/' }) });
   if (p.article) data.push({ '@type': 'Article', headline: title, description: about, dateModified: site.updated, author: { '@type': 'Organization', name: site.name, ...(base && { url: base + '/' }) }, ...(base && { image: base + '/share.png' }) });
   const head = [
     `<title>${title}</title>`, `<meta name="description" content="${about}">`,
