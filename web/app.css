@@ -21,6 +21,13 @@ svg{display:block}
 .sky .lolo{position:absolute;right:max(2px,calc(50% - 310px));bottom:-14px;width:min(55%,230px)}
 .sky .wave{position:absolute;left:0;bottom:-1px;width:100%;height:46px}
 .grown-btn{position:absolute;right:max(12px,calc(50% - 300px));top:74px;min-height:44px;padding:0 14px;border-radius:22px;background:#fff;font-size:15px;z-index:2}
+.week{max-width:584px;margin:16px auto 0;padding:0 18px;color:#fff;text-align:center}
+.week b{font-size:19px;font-weight:600}
+.week div{display:flex;justify-content:space-between;gap:6px;background:var(--deep);border-radius:26px;padding:8px 12px;margin-top:8px}
+.week span{flex:1;max-width:42px;aspect-ratio:1;border-radius:50%;display:grid;place-items:center}
+.week .today{box-shadow:0 0 0 3px #fff}
+.week i{font-style:normal;font-size:17px}
+.week svg{width:84%}
 .topics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 14px;padding:14px 18px 128px;max-width:620px;margin:auto}
 .topics h2{grid-column:1/-1;color:#fff;font-size:27px;font-weight:600;text-align:center;margin:12px 0 -4px}
 .topic,.tale{display:flex;flex-direction:column;align-items:center;color:#fff;text-align:center}
@@ -158,6 +165,7 @@ svg{display:block}
 .screen.done{background:var(--sun);align-items:center;text-align:center;padding:24px max(20px,calc(50% - 290px))}
 .done h2{font-size:52px;font-weight:700;color:#7a1140;line-height:1;margin-top:auto}
 .done p{font-size:20px;margin-top:8px}
+.done .day{font-size:22px;font-weight:600;color:#7a1140}
 .done .lolo{width:min(76%,46vh);margin:14px 0}
 .done .stars{flex-wrap:nowrap;width:100%;justify-content:center}
 .done .stars svg{width:min(62px,15%);height:auto}

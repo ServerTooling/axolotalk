@@ -11,10 +11,20 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- saved progress: stays on this device ---------- */
 const KEY = 'lolo-v1';
-const fresh = () => ({ stars: {}, words: {}, stories: {}, opt: { en: true, slow: true, hints: true, fx: true }, heard: {} });
+const fresh = () => ({ stars: {}, words: {}, stories: {}, days: [], opt: { en: true, slow: true, hints: true, fx: true }, heard: {} });
 let S = fresh();
 try { const o = JSON.parse(localStorage.getItem(KEY)); if (o) S = { ...S, ...o, opt: { ...S.opt, ...o.opt } }; } catch (e) { /* start fresh */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* still playable */ } };
+// Days played only ever go up. A missed day costs nothing and is never mentioned.
+const dayKey = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+const playedToday = () => { const k = dayKey(new Date()); if (S.days.includes(k)) return false; S.days.push(k); save(); return true; };
+const dayLine = first => first ? `<p class="day">${S.days.length === 1 ? 'Your first day with Lolo!' : `You have played on ${S.days.length} days!`}</p>` : '';
+function week() { // this week from Monday, with a star on each day played
+  const now = new Date(), day = (now.getDay() + 6) % 7;
+  return `<div class="week"><b>${S.days.length ? `${S.days.length} ${S.days.length === 1 ? 'day' : 'days'} with Lolo` : 'Play a game to get your first day star'}</b><div>${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((n, i) => {
+    const on = S.days.includes(dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - day + i)));
+    return `<span class="${i === day ? 'today' : ''}">${on ? starSvg(1) : `<i>${n}</i>`}</span>`; }).join('')}</div></div>`;
+}
 const known = id => (S.words[id]?.r || 0) > 0;
 const mark = (id, right) => { const w = S.words[id] ||= { r: 0, w: 0 }; right ? w.r++ : w.w++; save(); };
 
@@ -130,7 +140,7 @@ function home() {
   show(`<div class="screen home"><div class="sky">${flags()}<h1>Axolotalk</h1><p class="tag">¡Hola! Play with Lolo in Spanish</p>
     <button class="grown-btn" id="grown">Grown-ups</button>${lolo()}
     <svg class="wave" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path d="M0 18q25-18 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0v28H0z" fill="#5fd0d6"/><path d="M-20 30q25-16 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0v20H-20z" fill="#0b8a97"/></svg></div>
-    <div class="topics">${Object.keys(LEVELS).map(l => `<h2>${LEVELS[l]}</h2>${TOPICS.map((t, i) => t.level != l ? '' : `<button class="topic" data-t="${i}" style="--c:${t.color}"><span class="pad">${pic(t.words[t.id === 'numbers' ? 2 : 0][0])}</span><b>${t.es}</b>${S.opt.en ? `<span>${t.en}</span>` : ''}<span class="stars" aria-label="${Object.keys(S.stars[t.id] || {}).length} of ${STEPS.length} stars">${STEPS.map(([k]) => starSvg(S.stars[t.id]?.[k])).join('')}</span></button>`).join('')}${STORIES.map((t, i) => t.level != l ? '' : `<button class="tale" data-s="${i}" style="--c:${t.color}"><span class="pad">${pic(t.cover)}</span><b>${t.es}</b>${S.opt.en ? `<span>${t.en}</span>` : ''}<span class="stars" aria-label="${S.stories[t.id] ? 'finished' : 'new'}">${starSvg(S.stories[t.id])}</span></button>`).join('')}`).join('')}</div></div>
+    ${week()}<div class="topics">${Object.keys(LEVELS).map(l => `<h2>${LEVELS[l]}</h2>${TOPICS.map((t, i) => t.level != l ? '' : `<button class="topic" data-t="${i}" style="--c:${t.color}"><span class="pad">${pic(t.words[t.id === 'numbers' ? 2 : 0][0])}</span><b>${t.es}</b>${S.opt.en ? `<span>${t.en}</span>` : ''}<span class="stars" aria-label="${Object.keys(S.stars[t.id] || {}).length} of ${STEPS.length} stars">${STEPS.map(([k]) => starSvg(S.stars[t.id]?.[k])).join('')}</span></button>`).join('')}${STORIES.map((t, i) => t.level != l ? '' : `<button class="tale" data-s="${i}" style="--c:${t.color}"><span class="pad">${pic(t.cover)}</span><b>${t.es}</b>${S.opt.en ? `<span>${t.en}</span>` : ''}<span class="stars" aria-label="${S.stories[t.id] ? 'finished' : 'new'}">${starSvg(S.stories[t.id])}</span></button>`).join('')}`).join('')}</div></div>
     <div class="dock"><button class="big" id="mix">Mix it up</button><button class="big white" id="album">My words</button></div>`, null);
   $$('.topic').forEach(b => b.onclick = () => { fx.tap(); topic(TOPICS[b.dataset.t]); });
   $$('.tale').forEach(b => b.onclick = () => { fx.tap(); story(STORIES[b.dataset.s]); });
@@ -149,10 +159,11 @@ function topic(t) {
 const play = (k, t) => ({ meet, listen, match, pop, build, talk })[k](t);
 
 function finish(t, k) {
+  const newDay = playedToday();
   if (t) { (S.stars[t.id] ||= {})[k] = 1; save(); }
   const nextStep = t && STEPS.find(([s]) => !S.stars[t.id][s])?.[0];
   const all = t && !nextStep;
-  show(`<div class="screen done"><h2>¡Muy bien!</h2><p>${all ? 'You earned every star here!' : t ? 'You earned a star!' : 'Great remembering!'}</p>${lolo('cheer')}
+  show(`<div class="screen done"><h2>¡Muy bien!</h2><p>${all ? 'You earned every star here!' : t ? 'You earned a star!' : 'Great remembering!'}</p>${dayLine(newDay)}${lolo('cheer')}
     <div class="stars">${t ? STEPS.map(([s]) => starSvg(S.stars[t.id][s])).join('') : starSvg(1).repeat(3)}</div>
     <div class="row"><button class="big white" id="again">Again</button><button class="big pink" id="on">${nextStep ? 'Next game' : 'More'}</button></div></div>`, () => t ? topic(t) : home());
   fx.win(); speak('¡Muy bien!'); confetti();
@@ -463,8 +474,8 @@ function story(st) {
     });
   };
   const end = () => {
-    S.stories[st.id] = 1; save(); const left = STORIES.find(x => !S.stories[x.id]);
-    show(`<div class="screen done"><h2>¡Fin!</h2><p>You finished the story!</p>${lolo('cheer')}<div class="stars">${STORIES.map(x => starSvg(S.stories[x.id])).join('')}</div>
+    const newDay = playedToday(); S.stories[st.id] = 1; save(); const left = STORIES.find(x => !S.stories[x.id]);
+    show(`<div class="screen done"><h2>¡Fin!</h2><p>You finished the story!</p>${dayLine(newDay)}${lolo('cheer')}<div class="stars">${STORIES.map(x => starSvg(S.stories[x.id])).join('')}</div>
       <div class="row"><button class="big white" id="again">Again</button><button class="big pink" id="on">${left ? 'Next story' : 'More'}</button></div></div>`, home);
     fx.win(); speak('¡Muy bien!'); confetti();
     $('#again').onclick = () => story(st); $('#on').onclick = () => left ? story(left) : home();
@@ -501,7 +512,7 @@ const OPTS = [['en', 'Show English on cards and lists'], ['slow', 'Speak Spanish
 function grown() {
   show(`<div class="screen grown">${bar('<h2>Grown-ups</h2>')}<div class="list"><h3>Voice</h3><p id="vs"></p><button class="big" id="test">Test the Spanish voice</button>
     <h3>Settings</h3>${[...OPTS, ...(canTalk && S.opt.talk ? [['talk', 'Speaking game (uses the microphone)']] : [])].map(([k, n]) => `<button class="set" role="switch" data-k="${k}" aria-checked="${!!S.opt[k]}">${n}<i></i></button>`).join('')}
-    <h3>How it teaches</h3><p>Each topic has six words and four short sentences, and the topics get harder as you go down. All of them are open, so your child can choose. Children meet them, then hear and find them in three games, build short sentences${canTalk ? ' and practise saying the words' : ''}. Each level ends with two picture stories that use the words, with questions to answer by tapping a picture. “Mix it up” brings back words your child has missed. Tap any speaker twice to hear the word extra slowly.</p>
+    <h3>How it teaches</h3><p>Each topic has six words and four short sentences, and the topics get harder as you go down. All of them are open, so your child can choose. Children meet them, then hear and find them in three games, build short sentences${canTalk ? ' and practise saying the words' : ''}. Each level ends with two picture stories that use the words, with questions to answer by tapping a picture. The home screen counts the days your child has played. The count never goes back to zero, and there are no reminders. “Mix it up” brings back words your child has missed. Tap any speaker twice to hear the word extra slowly.</p>
     ${installHelp()}<h3>Privacy</h3><p>No ads, purchases or accounts. Progress is saved only on this device.${canTalk ? ' The speaking game listens on this device, and doesn’t send or save your child’s voice.' : ''}</p>
     <h3>Progress</h3><button class="big white" id="reset">Erase progress and start over</button>
     <h3>Credits</h3><p>Word pictures: Fluent Emoji by Microsoft (MIT licence). Lettering: Fredoka (Open Font License).${canTalk ? ' Speech recognition: Vosk (Apache 2.0).' : ''}</p><p>Version ${VERSION}</p></div></div>`, home);
