@@ -10,7 +10,7 @@ class H(http.server.SimpleHTTPRequestHandler):
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(H,directory=site)); threading.Thread(target=srv.serve_forever,daemon=True).start()
 def wav(text):
     f=tempfile.mktemp('.wav'); subprocess.run(['espeak-ng','-v','es-419','-s','130','-w',f,text],check=True); return base64.b64encode(open(f,'rb').read()).decode()
-FAKE_MIC="""window.clip=null; navigator.mediaDevices.getUserMedia=async()=>{const c=new AudioContext(),d=c.createMediaStreamDestination();
+FAKE_MIC="""window.clip=null; MediaDevices.prototype.getUserMedia=async()=>{const c=new AudioContext(),d=c.createMediaStreamDestination();
  const b=await c.decodeAudioData(Uint8Array.from(atob(clip),x=>x.charCodeAt(0)).buffer),s=c.createBufferSource(); s.buffer=b; s.connect(d); s.start(c.currentTime+.4); return d.stream};"""
 logs=[]; errs=[]; right=[]; missed=[]; fooled=[]; wrongs=0
 with sync_playwright() as p:
