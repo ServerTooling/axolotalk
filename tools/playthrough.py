@@ -6,7 +6,6 @@ out=sys.argv[1] if len(sys.argv)>1 else 'screenshots'; os.makedirs(out,exist_ok=
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome')
     c=b.new_context(viewport={'width':384,'height':780},device_scale_factor=1.5,has_touch=True,is_mobile=True)
-    c.add_init_script("window.said=[];window.LoloVoice={speak:(t,l,r,q)=>said.push([t,l,r,q]),stop(){},state:()=>'missing',install(){}}")
     g=c.new_page(); g.set_default_timeout(4000); g.on('pageerror',lambda e:errs.append(str(e))); g.on('console',lambda m:m.type=='error' and errs.append(m.text))
     g.goto('file://'+root+'/web/index.html'); g.wait_for_timeout(500)
     s=lambda n:g.screenshot(path=f'{out}/{n}.png')
@@ -65,6 +64,7 @@ with sync_playwright() as p:
     run(0,True)
     s('home2')
     g.click('#album'); g.wait_for_timeout(300); s('album'); assert g.evaluate('loloBack()')
+    topic(0); g.locator('[data-k=meet]').click(force=True); g.go_back(); assert g.locator('.menu').count(),'back goes to the topic'; g.go_back(); assert g.locator('.home').count(),'back goes home'
     g.click('#mix'); g.wait_for_timeout(200); assert g.locator('.ans').count()==2; g.evaluate('loloBack()')
     for i in (1,2,4): topic(i); g.locator('[data-k=pop]').click(force=True); g.wait_for_timeout(600); s(f'pop{i}'); g.evaluate('loloBack()');g.evaluate('loloBack()')
     g.click('#grown'); q=g.locator('.gate p').inner_text(); a,b2=map(int,re.findall(r'\d+',q)); g.locator('.opts button',has_text=re.compile(f'^{a*b2}$')).click(); g.wait_for_timeout(300); s('grown')

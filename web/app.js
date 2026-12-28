@@ -18,8 +18,7 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch
 const known = id => (S.words[id]?.r || 0) > 0;
 const mark = (id, right) => { const w = S.words[id] ||= { r: 0, w: 0 }; right ? w.r++ : w.w++; save(); };
 
-/* ---------- voice: the Android app supplies LoloVoice; a browser uses its own speech ---------- */
-const native = window.LoloVoice;
+/* ---------- voice: the browser speaks with the device's own voices ---------- */
 const synth = window.speechSynthesis;
 function browserVoice(lang) {
   const vs = synth ? synth.getVoices() : [];
@@ -30,7 +29,6 @@ if (synth) synth.getVoices();
 function speak(text, lang = 'es', { slow = false, queue = false } = {}) {
   const rate = lang === 'es' ? (slow ? 0.5 : S.opt.slow ? 0.75 : 0.95) : 0.95;
   try {
-    if (native) return native.speak(text, lang, rate, queue);
     if (!synth) return;
     if (!queue) synth.cancel();
     const u = new SpeechSynthesisUtterance(text), v = browserVoice(lang);
@@ -38,8 +36,8 @@ function speak(text, lang = 'es', { slow = false, queue = false } = {}) {
     synth.speak(u);
   } catch (e) { /* the word is always on screen too */ }
 }
-const hush = () => { try { native ? native.stop() : synth?.cancel(); } catch (e) { /* nothing playing */ } };
-const voiceState = () => native ? native.state() : browserVoice('es') ? 'ok' : 'missing';
+const hush = () => { try { synth?.cancel(); } catch (e) { /* nothing playing */ } };
+const voiceState = () => !!browserVoice('es');
 // Spoken English help, for children who cannot read. Each hint plays the first two times only.
 function hint(id, text) {
   if (!S.opt.hints || (S.heard[id] || 0) >= 2) return false;
@@ -98,18 +96,20 @@ const STEP_ART = {
 };
 STEP_ART.build = () => `<svg class="pic" viewBox="0 0 32 32"><rect x="2" y="5" width="13" height="9" rx="3" fill="#ffb21a"/><rect x="17" y="5" width="13" height="9" rx="3" fill="#0b8a97"/><rect x="2" y="18" width="18" height="9" rx="3" fill="#d81e6a"/><rect x="22" y="18" width="8" height="9" rx="3" fill="none" stroke="#7a8a8f" stroke-width="1.5" stroke-dasharray="2.5 2"/></svg>`;
 STEP_ART.talk = () => `<svg class="pic" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#6b3fa0"/><svg x="6" y="6" width="20" height="20" viewBox="0 0 24 24">${MIC}</svg></svg>`;
-// The speaking game needs a microphone and the speech files that only the web version serves so far.
-const canTalk = location.protocol.startsWith('http') && !native && window.top === window && !!navigator.mediaDevices?.getUserMedia && !!window.WebAssembly;
+// The speaking game needs a microphone, which browsers allow only on secure pages.
+const canTalk = location.protocol.startsWith('http') && window.top === window && !!navigator.mediaDevices?.getUserMedia && !!window.WebAssembly;
 const STEPS = [['meet', 'Meet'], ['listen', 'Listen'], ['match', 'Match'], ['pop', 'Pop'], ['build', 'Build'], ...(canTalk ? [['talk', 'Speak']] : [])];
 
 /* ---------- screens ---------- */
 let turn = 0;          // goes up on every screen change, so old timers know to stop
-let back = null;       // what the back button does here; null means leave the app
+let back = null;       // what the back button does here; null means there is nowhere to go back to
 function show(html, onBack) {
+  if (onBack && !history.state?.inside) try { history.pushState({ inside: true }, ''); } catch (e) { /* the on-screen button still works */ }
   turn++; back = onBack; hush(); document.getElementById('confetti').innerHTML = ''; app.innerHTML = html;
   const b = app.querySelector('[data-back]'); if (b) b.onclick = () => { fx.tap(); back(); };
   return turn;
 }
+addEventListener('popstate', () => { if (back) back(); }); // the phone's or browser's own back button
 window.loloBack = () => { if (!back) return false; back(); return true; };
 const $ = s => app.querySelector(s), $$ = s => [...app.querySelectorAll(s)];
 const bar = inner => `<div class="bar"><button class="round" data-back aria-label="Back">${arrow}</button>${inner}</div>`;
@@ -445,11 +445,11 @@ function gate(pass = grown, leave = home) {
   show(`<div class="screen gate"><h2>For grown-ups</h2><p>What is ${a} × ${b}?</p><div class="opts">${opts.map(o => `<button class="big white">${o}</button>`).join('')}</div><button class="big" data-back style="flex:none">Go back</button></div>`, leave);
   $$('.opts button').forEach(x => x.onclick = () => +x.textContent === right ? pass() : leave());
 }
-/* Installing from the web page. The Android and desktop apps are installed already. */
+/* Adding the page to the device, so it opens like an app. */
 let installPrompt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
 function installHelp() {
-  const web = location.protocol === 'https:' && !native && window.top === window && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone;
+  const web = location.protocol === 'https:' && window.top === window && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone;
   if (!web) return '';
   const apple = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   if (apple) return '<h3>Install</h3><p>In Safari, tap Share, then “Add to Home Screen”. It then opens like any other app and works offline.</p>';
@@ -457,18 +457,17 @@ function installHelp() {
 }
 const OPTS = [['en', 'Show English on cards and lists'], ['slow', 'Speak Spanish slowly'], ['hints', 'Spoken English help in games'], ['fx', 'Sound effects']];
 function grown() {
-  show(`<div class="screen grown">${bar('<h2>Grown-ups</h2>')}<div class="list"><h3>Voice</h3><p id="vs"></p><button class="big" id="test">Test the Spanish voice</button>${native ? '<button class="big white" id="inst">Get a Spanish voice</button>' : ''}
+  show(`<div class="screen grown">${bar('<h2>Grown-ups</h2>')}<div class="list"><h3>Voice</h3><p id="vs"></p><button class="big" id="test">Test the Spanish voice</button>
     <h3>Settings</h3>${[...OPTS, ...(canTalk && S.opt.talk ? [['talk', 'Speaking game (uses the microphone)']] : [])].map(([k, n]) => `<button class="set" role="switch" data-k="${k}" aria-checked="${!!S.opt[k]}">${n}<i></i></button>`).join('')}
     <h3>How it teaches</h3><p>Each topic has six words. Children meet them, then hear and find them in three games, build short sentences${canTalk ? ' and practise saying the words' : ''}. “Mix it up” brings back words your child has missed. Tap any speaker twice to hear the word extra slowly.</p>
     ${installHelp()}<h3>Privacy</h3><p>No ads, purchases or accounts. Progress is saved only on this device.${canTalk ? ' The speaking game listens on this device, and doesn’t send or save your child’s voice.' : ''}</p>
     <h3>Progress</h3><button class="big white" id="reset">Erase progress and start over</button>
     <h3>Credits</h3><p>Word pictures: Fluent Emoji by Microsoft (MIT licence). Lettering: Fredoka (Open Font License).${canTalk ? ' Speech recognition: Vosk (Apache 2.0).' : ''}</p><p>Version ${VERSION}</p></div></div>`, home);
   const me = turn;
-  const vs = () => { if (me !== turn) return; const s = voiceState(); $('#vs').textContent = s === 'ok' ? 'A Spanish voice is ready on this device.' : s === 'loading' ? 'Checking for a Spanish voice…' : native ? 'No Spanish voice found yet. Tap “Get a Spanish voice”, choose Spanish, then come back here.' : 'No Spanish voice found on this device. You can add one in its language or speech settings. Until then, the games work by reading.'; setTimeout(vs, 1500); };
+  const vs = () => { if (me !== turn) return; $('#vs').textContent = voiceState() ? 'A Spanish voice is ready on this device.' : 'No Spanish voice found on this device. You can add one in its language or speech settings. Until then, the games work by reading.'; setTimeout(vs, 1500); };
   vs();
   $('#test').onclick = () => speak('¡Hola! Me llamo Lolo. ¿Jugamos?');
   if ($('#install')) $('#install').onclick = e => { installPrompt.prompt(); installPrompt = null; e.currentTarget.remove(); };
-  if (native) $('#inst').onclick = () => native.install();
   $$('.set').forEach(b => b.onclick = () => { const k = b.dataset.k; S.opt[k] = !S.opt[k]; b.setAttribute('aria-checked', S.opt[k]); save(); });
   let sure = false;
   $('#reset').onclick = e => { if (!sure) { sure = true; e.currentTarget.textContent = 'Tap again to erase everything'; return; } const opt = S.opt; S = fresh(); S.opt = opt; save(); home(); };

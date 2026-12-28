@@ -1,5 +1,5 @@
 """Plays the speaking game with a computer voice in place of the microphone, using the real speech recognizer.
-Needs espeak-ng and speech/es-0.42.tar.gz (tools/get-speech-model.sh). Usage: python3 tools/speaktest.py [screenshot folder]"""
+Needs espeak-ng and speech/es-0.42.tar.gz (tools/get-speech-model.sh). Usage: python3 tools/speaktest.py [screenshot folder] [chromium, firefox or webkit]"""
 import base64, functools, http.server, os, re, subprocess, sys, tempfile, threading, shutil
 from playwright.sync_api import sync_playwright
 root=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -14,10 +14,11 @@ FAKE_MIC="""window.clip=null; navigator.mediaDevices.getUserMedia=async()=>{cons
  const b=await c.decodeAudioData(Uint8Array.from(atob(clip),x=>x.charCodeAt(0)).buffer),s=c.createBufferSource(); s.buffer=b; s.connect(d); s.start(c.currentTime+.4); return d.stream};"""
 errs=[]; right=[]; missed=[]; fooled=[]; wrongs=0
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--autoplay-policy=no-user-gesture-required'])
+    kind=sys.argv[2] if len(sys.argv)>2 else 'chromium' # webkit is the engine inside Safari
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome') if kind=='chromium' else getattr(p,kind).launch()
     g=b.new_context(viewport={'width':384,'height':780}).new_page(); g.add_init_script(FAKE_MIC); g.set_default_timeout(8000)
     g.on('pageerror',lambda e:errs.append(str(e)))
-    g.goto(f'http://127.0.0.1:{srv.server_port}/index.html'); T=g.evaluate('TOPICS')
+    g.goto(f'http://127.0.0.1:{srv.server_port}/index.html'); T=g.evaluate('TOPICS')[:8 if kind=='chromium' else 3]
     for i,t in enumerate(T):
         g.locator('.topic').nth(i).click(); g.locator('[data-k=talk]').click(force=True)
         if i==0:

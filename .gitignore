@@ -1,10 +1,6 @@
 node_modules/
-desktop/web/
-desktop/dist/
 screenshots/
 _site/
-*.apk
-*.idsig
 # Signing keys must never be committed
 *.jks
 *.keystore
