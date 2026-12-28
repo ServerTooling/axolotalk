@@ -42,6 +42,8 @@ img,svg{display:block;max-width:100%}
 .tiles{list-style:none;margin:28px 0;padding:0;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:20px 14px;text-align:center}
 .tiles a{text-decoration:none;display:block}
 .tiles b{display:block;font-size:19px;font-weight:600;margin-top:10px;line-height:1.2}
+.tiles.stories{grid-template-columns:repeat(6,minmax(0,1fr))}
+.pad .lolo{width:86%;margin:0}
 .pad{display:grid;place-items:center;aspect-ratio:1;border-radius:50%;max-width:130px;margin:auto}
 .pad svg{width:62%}
 .pink{background:#ffc4d8;padding-block:clamp(36px,5vw,64px)}
@@ -72,7 +74,7 @@ dt{font-weight:600}
 dt,dd{margin:0;padding:10px 0;border-bottom:2px solid #f0e2c4}
 footer{color:#fff;padding-block:32px}
 footer a{margin-right:16px;display:inline-block;padding-block:6px}
-@media(max-width:860px){.shots{grid-template-columns:repeat(3,minmax(0,1fr))}.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.words{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:600px){.shots{grid-template-columns:repeat(2,minmax(0,1fr))}.hero .in,.two{grid-template-columns:minmax(0,1fr)}.hero .in>div{padding-bottom:0}.lolo{max-width:290px}.words{grid-template-columns:repeat(2,minmax(0,1fr))}dl{grid-template-columns:minmax(0,1fr)}dt{border:0;padding-bottom:0}dd{padding-top:0}}
+@media(max-width:860px){.tiles.stories{grid-template-columns:repeat(3,minmax(0,1fr))}.shots{grid-template-columns:repeat(3,minmax(0,1fr))}.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.words{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.tiles.stories{grid-template-columns:repeat(2,minmax(0,1fr))}.shots{grid-template-columns:repeat(2,minmax(0,1fr))}.hero .in,.two{grid-template-columns:minmax(0,1fr)}.hero .in>div{padding-bottom:0}.lolo{max-width:290px}.words{grid-template-columns:repeat(2,minmax(0,1fr))}dl{grid-template-columns:minmax(0,1fr)}dt{border:0;padding-bottom:0}dd{padding-top:0}}
 @media(max-width:400px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media print{.top,footer,.words button,.jump,.fine,.acts{display:none}body,.sun,.paper{background:#fff}.topic{break-inside:avoid;margin-bottom:20px}.words{grid-template-columns:repeat(6,minmax(0,1fr))}.words li{border:2px solid var(--c);background:none}.words svg{width:44px;height:44px}}
