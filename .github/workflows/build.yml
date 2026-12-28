@@ -33,11 +33,17 @@ jobs:
           path: screenshots
 
   speaking:
-    name: speaking (${{ matrix.browser }})
+    name: speaking (${{ matrix.browser }} ${{ matrix.part }})
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        include: # every word in Chrome, split up to save time, and some topics in the engines of Firefox and Safari
+          - { browser: chromium, part: 1/4 }
+          - { browser: chromium, part: 2/4 }
+          - { browser: chromium, part: 3/4 }
+          - { browser: chromium, part: 4/4 }
+          - { browser: firefox, part: 1/6 }
+          - { browser: webkit, part: 1/6 }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -48,11 +54,11 @@ jobs:
         run: |
           python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q playwright
           if [ ${{ matrix.browser }} != chromium ]; then /tmp/venv/bin/playwright install --with-deps ${{ matrix.browser }} > /dev/null; fi
-          /tmp/venv/bin/python tools/speaktest.py screenshots ${{ matrix.browser }}
+          /tmp/venv/bin/python tools/speaktest.py screenshots ${{ matrix.browser }} ${{ matrix.part }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: speaking-${{ matrix.browser }}
+          name: speaking-${{ matrix.browser }}-${{ strategy.job-index }}
           path: screenshots
 
   package:

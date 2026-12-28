@@ -1,7 +1,7 @@
 # Axolotalk
 
 A free, ad-free website that helps young children learn languages, with a pink axolotl named Lolo.
-The first course is Spanish for English speakers: 48 words and 32 short sentences in 8 topics, with picture cards,
+The first course is Spanish for English speakers: 120 words and 80 short sentences in 20 topics, with picture cards,
 games and speaking practice. No ads, purchases or accounts. Progress stays on the device.
 
 ## Use it
