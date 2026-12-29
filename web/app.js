@@ -112,6 +112,7 @@ const STEPS = [['meet', 'Meet'], ['listen', 'Listen'], ['match', 'Match'], ['pop
 
 /* ---------- screens ---------- */
 let turn = 0;          // goes up on every screen change, so old timers know to stop
+let stale = false;     // a newer version has arrived and is waiting for the home screen
 let back = null;       // what the back button does here; null means there is nowhere to go back to
 function show(html, onBack) {
   if (onBack && !history.state?.inside) try { history.pushState({ inside: true }, ''); } catch (e) { /* the on-screen button still works */ }
@@ -137,14 +138,15 @@ function setSay(w, talk = true) {
 }
 
 function home() {
+  if (stale) return location.reload();
   show(`<div class="screen home"><div class="sky">${flags()}<h1>Axolotalk</h1><p class="tag">¡Hola! Play with Lolo in Spanish</p>
     <button class="grown-btn" id="grown">Grown-ups</button>${lolo()}
     <svg class="wave" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path d="M0 18q25-18 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0v28H0z" fill="#5fd0d6"/><path d="M-20 30q25-16 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0v20H-20z" fill="#0b8a97"/></svg></div>
     ${week()}<div class="topics">${Object.keys(LEVELS).map(l => `<h2>${LEVELS[l]}</h2>${TOPICS.map((t, i) => t.level != l ? '' : `<button class="topic" data-t="${i}" style="--c:${t.color}"><span class="pad">${pic(t.words[t.id === 'numbers' ? 2 : 0][0])}</span><b>${t.es}</b>${S.opt.en ? `<span>${t.en}</span>` : ''}<span class="stars" aria-label="${Object.keys(S.stars[t.id] || {}).length} of ${STEPS.length} stars">${STEPS.map(([k]) => starSvg(S.stars[t.id]?.[k])).join('')}</span></button>`).join('')}${STORIES.map((t, i) => t.level != l ? '' : `<button class="tale" data-s="${i}" style="--c:${t.color}"><span class="pad">${pic(t.cover)}</span><b>${t.es}</b>${S.opt.en ? `<span>${t.en}</span>` : ''}<span class="stars" aria-label="${S.stories[t.id] ? 'finished' : 'new'}">${starSvg(S.stories[t.id])}</span></button>`).join('')}`).join('')}</div></div>
-    <div class="dock"><button class="big" id="mix">Mix it up</button><button class="big white" id="album">My words</button></div>`, null);
+    <div class="dock"><button class="big" id="mix">Mix it up</button>${canTalk ? `<button class="big speak-btn" id="speak"><svg viewBox="0 0 24 24" aria-hidden="true">${MIC}</svg>Speak</button>` : ''}<button class="big white" id="album">My words</button></div>`, null);
   $$('.topic').forEach(b => b.onclick = () => { fx.tap(); topic(TOPICS[b.dataset.t]); });
   $$('.tale').forEach(b => b.onclick = () => { fx.tap(); story(STORIES[b.dataset.s]); });
-  $('#mix').onclick = mix; $('#album').onclick = album; $('#grown').onclick = () => gate();
+  $('#mix').onclick = mix; if (canTalk) $('#speak').onclick = () => { fx.tap(); talkMix(); }; $('#album').onclick = album; $('#grown').onclick = () => gate();
   $('.sky .lolo').onclick = e => { speak('¡Hola! Me llamo Lolo.'); cheer(e.currentTarget); };
 }
 function cheer(el) { if (!el) return; el.classList.remove('cheer'); void el.getBoundingClientRect(); el.classList.add('cheer'); }
@@ -158,7 +160,7 @@ function topic(t) {
 }
 const play = (k, t) => ({ meet, listen, match, pop, build, talk })[k](t);
 
-function finish(t, k) {
+function finish(t, k, again = mix) {
   const newDay = playedToday();
   if (t) { (S.stars[t.id] ||= {})[k] = 1; save(); }
   const nextStep = t && STEPS.find(([s]) => !S.stars[t.id][s])?.[0];
@@ -167,7 +169,7 @@ function finish(t, k) {
     <div class="stars">${t ? STEPS.map(([s]) => starSvg(S.stars[t.id][s])).join('') : starSvg(1).repeat(3)}</div>
     <div class="row"><button class="big white" id="again">Again</button><button class="big pink" id="on">${nextStep ? 'Next game' : 'More'}</button></div></div>`, () => t ? topic(t) : home());
   fx.win(); speak('¡Muy bien!'); confetti();
-  $('#again').onclick = () => t ? play(k, t) : mix();
+  $('#again').onclick = () => t ? play(k, t) : again();
   $('#on').onclick = () => nextStep ? play(nextStep, t) : home();
 }
 function confetti() {
@@ -399,13 +401,19 @@ async function hear(id, ids, onLevel, isOver) {
     if (session) session.type = 'auto';
   }
 }
+// From the home screen: six words the child has met, or the first topic for a new child.
+function talkMix() {
+  const met = shuffle(Object.keys(S.words).filter(id => WORDS[id])), first = TOPICS[0].words.map(w => w[0]);
+  talk({ words: [...new Set([...met, ...first])].slice(0, 6).map(id => [id]) });
+}
+const leaveTalk = t => t.id ? topic(t) : home();
 function talk(t) {
   if (!S.opt.talk) return talkSetup(t);
   const ids = t.words.map(w => w[0]), order = shuffle(ids);
-  const me = show(`<div class="screen play">${progress()}${sayBox()}<div class="speak"><span class="art"></span><button class="mic" aria-label="Tap and say it"><svg viewBox="0 0 24 24">${MIC}</svg></button><p class="tip"></p></div>${lolo('helper')}</div>`, () => topic(t));
+  const me = show(`<div class="screen play">${progress()}${sayBox()}<div class="speak"><span class="art"></span><button class="mic" aria-label="Tap and say it"><svg viewBox="0 0 24 24">${MIC}</svg></button><p class="tip"></p></div>${lolo('helper')}</div>`, () => leaveTalk(t));
   const mic = $('.mic'), tip = $('.tip'); let q = 0, tries = 0, busy = false;
   const skip = () => { if (!$('#skip')) { $('.speak').insertAdjacentHTML('beforeend', '<button class="big white" id="skip">Next</button>'); $('#skip').onclick = () => { if (!busy) next(); }; } };
-  const next = () => { setProgress((q + 1) / order.length); if (++q < order.length) ask(); else finish(t, 'talk'); };
+  const next = () => { setProgress((q + 1) / order.length); if (++q < order.length) ask(); else finish(t.id ? t : null, 'talk', talkMix); };
   const ask = () => {
     const w = WORDS[order[q]]; tries = 0; $('.speak .art').innerHTML = pic(w.id); tip.textContent = 'Tap, then say it'; $('#skip')?.remove(); mic.className = 'mic';
     const helped = q === 0 && hint('talk', 'Tap the microphone, then say the word!');
@@ -437,12 +445,12 @@ function talk(t) {
 }
 function talkSetup(t, problem) {
   const me = show(`<div class="screen gate"><h2>Ask a grown-up</h2><p>${problem || 'The speaking game uses the microphone and needs one download of about 45 MB, so Wi-Fi is best. The listening happens on this device. Your child’s voice isn’t sent or saved.'}</p>
-    <button class="big" id="start" style="flex:none">${problem ? 'Try again' : 'Turn on speaking'}</button><button class="big white" data-back style="flex:none;color:var(--ink)">Go back</button></div>`, () => topic(t));
+    <button class="big" id="start" style="flex:none">${problem ? 'Try again' : 'Turn on speaking'}</button><button class="big white" data-back style="flex:none;color:var(--ink)">Go back</button></div>`, () => leaveTalk(t));
   $('#start').onclick = () => gate(async () => {
-    const now = show(`<div class="screen gate">${lolo('wide')}<h2>Getting ready…</h2><p>This happens once and can take a few minutes. Keep the app open.</p></div>`, () => topic(t));
+    const now = show(`<div class="screen gate">${lolo('wide')}<h2>Getting ready…</h2><p>This happens once and can take a few minutes. Keep the app open.</p></div>`, () => leaveTalk(t));
     try { await startEngine(); } catch (e) { if (now === turn) talkSetup(t, 'The download didn’t finish. Check the internet connection and try again.'); return; }
     S.opt.talk = true; save(); if (now === turn) talk(t);
-  }, () => topic(t));
+  }, () => leaveTalk(t));
 }
 
 /* Stories: a page at a time, with a picture question now and then to check that the child is following */
@@ -526,7 +534,11 @@ function grown() {
   $('#reset').onclick = e => { if (!sure) { sure = true; e.currentTarget.textContent = 'Tap again to erase everything'; return; } const opt = S.opt; S = fresh(); S.opt = opt; save(); home(); };
 }
 document.addEventListener('visibilitychange', () => document.hidden && hush());
-if (location.protocol === 'https:' && window.top === window && navigator.serviceWorker) navigator.serviceWorker.register('sw.js').catch(() => { /* works online only */ });
+if (location.protocol.startsWith('http') && window.top === window && navigator.serviceWorker) { // browsers offer this on secure pages only
+  // The saved copy opens first, so when a new version arrives, switch to it on the home screen and never in the middle of a game.
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { stale = true; if (!back) location.reload(); });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => { /* works online only */ });
+}
 document.addEventListener('contextmenu', e => e.preventDefault());
 home();
 }
