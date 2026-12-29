@@ -58,6 +58,9 @@ jobs:
           python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q playwright
           if [ ${{ matrix.browser }} != chromium ]; then /tmp/venv/bin/playwright install --with-deps ${{ matrix.browser }} > /dev/null; fi
           /tmp/venv/bin/python tools/speaktest.py screenshots ${{ matrix.browser }} ${{ matrix.part }}
+      - name: Check that no spoken line is cut off
+        if: startsWith(matrix.part, '1/')
+        run: /tmp/venv/bin/python tools/voicetest.py ${{ matrix.browser }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

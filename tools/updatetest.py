@@ -11,6 +11,8 @@ def version(v): open(site+'/version.js','w').write(f"const VERSION = '{v}';")
 class H(http.server.SimpleHTTPRequestHandler):
     def __init__(self,*a): super().__init__(*a,directory=site)
     def log_message(self,*a): pass
+    def send_head(self): # this server compares file times in whole seconds, so two quick versions would look the same; GitHub compares content
+        del self.headers['If-Modified-Since']; return super().send_head()
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),H); threading.Thread(target=srv.serve_forever,daemon=True).start(); url=f'http://127.0.0.1:{srv.server_port}/'
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'])

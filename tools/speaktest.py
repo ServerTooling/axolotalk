@@ -26,7 +26,8 @@ with sync_playwright() as p:
             x,y=map(int,re.findall(r'\d+',g.locator('.gate p').inner_text())); g.locator('.opts button',has_text=re.compile(f'^{x*y}$')).click()
             g.wait_for_timeout(300); g.screenshot(path=f'{out}/speak_wait.png'); g.wait_for_selector('.mic',timeout=120000)
         for q in range(6):
-            es=g.locator('#say b').inner_text()
+            es=g.locator('#say b').inner_text(); at=g.evaluate("document.querySelector('.progress i').style.width")
+            moved=lambda: g.wait_for_function('w=>document.querySelector(".done")||document.querySelector(".progress i").style.width!==w',arg=at) # Lolo finishes talking first
             def say(text):
                 g.wait_for_selector('.mic:not(.wait)',timeout=60000)
                 g.evaluate('c=>{clip=c}',wav(text)); g.locator('.mic').click(force=True)
@@ -36,13 +37,13 @@ with sync_playwright() as p:
                 return g.locator('.mic.yes').count()>0
             if i<3 and q<2: # a different word must not count
                 other=next(w[1] for w in t['words'] if w[1]!=es); wrongs+=1
-                if say(other): fooled.append(f'{other} for {es}'); g.wait_for_timeout(1700); continue
-            if say(es): right.append(es); g.wait_for_timeout(1700)
+                if say(other): fooled.append(f'{other} for {es}'); moved(); continue
+            if say(es): right.append(es); moved()
             else:
                 missed.append(es)
                 if not g.locator('#skip').count(): say(es)
-                if g.locator('.mic.yes').count(): g.wait_for_timeout(1700)
-                else: g.click('#skip'); g.wait_for_timeout(200)
+                if g.locator('.mic.yes').count(): moved()
+                else: g.click('#skip'); moved()
         g.wait_for_selector('.done'); g.evaluate('loloBack()'); g.evaluate('loloBack()')
     b.close()
 n=len(right)+len(missed); print(f'Right word accepted: {len(right)} of {n}. Missed: {missed}'); print(f'Wrong word accepted: {len(fooled)} of {wrongs}. {fooled}'); print('errors',errs)

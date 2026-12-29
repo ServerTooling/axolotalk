@@ -36,14 +36,21 @@ function browserVoice(lang) {
   for (const w of want) { const v = vs.find(v => v.lang.replace('_', '-').startsWith(w)); if (v) return v; }
 }
 if (synth) synth.getVoices();
+let spoken = null; // settles when the newest line has been said
+let saying;        // keeps that line in memory, because Chrome can forget to report its end otherwise
+// Waits at least this long, and until Lolo has finished talking. Voices on phones can start a second late.
+const said = ms => Promise.all([wait(ms), spoken]);
 function speak(text, lang = 'es', { slow = false, queue = false } = {}) {
   const rate = lang === 'es' ? (slow ? 0.5 : S.opt.slow ? 0.75 : 0.95) : 0.95;
   try {
     if (!synth) return;
-    if (!queue) synth.cancel();
+    if (!queue && (synth.speaking || synth.pending)) synth.cancel();
     const u = new SpeechSynthesisUtterance(text), v = browserVoice(lang);
     u.lang = lang === 'es' ? 'es-MX' : 'en-US'; if (v) u.voice = v; u.rate = rate;
-    synth.speak(u);
+    spoken = !synth.getVoices().length ? null : new Promise(done => { // some browsers never say when a line ends, so don't wait forever
+      u.onend = u.onerror = done; setTimeout(done, (queue ? 6000 : 3500) + text.length * 130 / rate);
+    });
+    saying = u; synth.speak(u);
   } catch (e) { /* the word is always on screen too */ }
 }
 const hush = () => { try { synth?.cancel(); } catch (e) { /* nothing playing */ } };
@@ -221,12 +228,12 @@ function quiz(order, pool, onBack, onEnd) {
       if (b.dataset.id === id) {
         over = true; b.classList.add('yes'); fx.yes(); cheer($('.lolo')); mark(id, misses === 0);
         speak(WORDS[id].es, 'es', { queue: true }); setProgress((q + 1) / order.length);
-        await wait(1700); if (me !== turn) return;
+        await said(1700); if (me !== turn) return;
         if (++q < order.length) ask(); else onEnd();
       } else { // gently name what was tapped, then repeat the question
         if (b.classList.contains('no')) return;
         misses++; b.classList.add('no'); fx.no(); speak(WORDS[b.dataset.id].es);
-        await wait(1500); if (me !== turn || over) return;
+        await said(1500); if (me !== turn || over) return;
         speak(WORDS[id].es); $$('.ans').find(x => x.dataset.id === id).classList.add('hint');
       }
     });
@@ -254,10 +261,10 @@ function match(t) {
         [a, c].forEach(x => x.classList.add('done', 'now')); fx.yes(); found++; setProgress(found / 6); mark(c.dataset.id, true);
         speak(WORDS[c.dataset.id].es, 'es', { queue: c.dataset.k === 's' });
         if (found % 3) return;
-        await wait(1800); if (me !== turn) return;
+        await said(1800); if (me !== turn) return;
         if (++r < 2) deal(); else finish(t, 'match');
       } else {
-        busy = true; await wait(1700); if (me !== turn) return;
+        busy = true; await said(1700); if (me !== turn) return;
         [a, c].forEach(x => x.classList.remove('open')); busy = false;
       }
     });
@@ -287,12 +294,12 @@ function pop(t) {
         b.gone = true; b.el.classList.add('pop'); fx.pop(); left--;
         if (left) return;
         fx.yes(); mark(id, misses === 0); speak(WORDS[id].es); setProgress((q + 1) / order.length);
-        await wait(1300); if (me !== turn) return;
+        await said(1300); if (me !== turn) return;
         if (++q < order.length) ask(); else finish(t, 'pop');
       } else {
         if (b.el.classList.contains('dim')) return;
         misses++; b.el.classList.add('dim'); fx.no(); speak(WORDS[b.el.dataset.id].es);
-        await wait(1500); if (me !== turn || !left) return;
+        await said(1500); if (me !== turn || !left) return;
         speak(WORDS[id].es); if (misses > 1) bubs.forEach(x => x.el.dataset.id === id && x.el.classList.add('hint'));
       }
     });
@@ -340,11 +347,11 @@ function build(t) {
       const i = placed.indexOf(null); if (over || i < 0 || b.classList.contains('used')) return;
       placed[i] = b; b.classList.add('used'); fx.tap(); speak(b.textContent); draw();
       if (placed.includes(null)) return;
-      over = true; await wait(700); if (me !== turn) return;
+      over = true; await said(700); if (me !== turn) return;
       const wrong = want.map((w, k) => placed[k].textContent !== w);
       if (!wrong.includes(true)) {
         fx.yes(); slots.forEach(s => s.classList.add('yes')); $('.en').textContent = es; speak(es); setProgress((q + 1) / t.say.length);
-        await wait(2600); if (me !== turn) return;
+        await said(2600); if (me !== turn) return;
         if (++q < t.say.length) ask(); else finish(t, 'build');
       } else { // keep the words that are right and hand back the rest
         fx.no(); slots.forEach((s, k) => s.classList.toggle('no', wrong[k]));
@@ -434,11 +441,12 @@ function talk(t) {
     if (me !== turn) return;
     mic.classList.remove('on'); mic.style.removeProperty('--v');
     if (ok) {
-      mic.classList.add('yes'); tip.textContent = '¡Muy bien!'; fx.yes(); cheer($('.lolo')); mark(w.id, true); speak('¡Muy bien!');
-      await wait(1500); if (me !== turn) return; busy = false; next();
+      mic.classList.add('yes'); tip.textContent = '¡Muy bien!'; fx.yes(); cheer($('.lolo')); mark(w.id, true);
+      await wait(350); if (me !== turn) return; speak('¡Muy bien!'); // phones need a moment to go from listening back to playing sound
+      await said(1500); if (me !== turn) return; busy = false; next();
     } else { // recognizers mishear small children, so never call it wrong and never get stuck
-      tries++; busy = false; tip.textContent = tries > 1 ? 'Good try! Say it again, or go on.' : 'Listen, then say it once more.'; speak(w.es, 'es', { slow: tries > 1 });
-      if (tries > 1) skip();
+      tries++; busy = false; tip.textContent = tries > 1 ? 'Good try! Say it again, or go on.' : 'Listen, then say it once more.'; if (tries > 1) skip();
+      const at = q; await wait(350); if (me === turn && !busy && q === at) speak(w.es, 'es', { slow: tries > 1 });
     }
   };
   ask(); if (busy) { tip.textContent = 'One moment…'; mic.classList.add('wait'); }
@@ -474,10 +482,10 @@ function story(st) {
       if (over || b.classList.contains('no')) return;
       if (b.dataset.id === p.a) {
         over = true; b.classList.add('yes'); fx.yes(); mark(p.a, !misses); speak(WORDS[p.a].es);
-        await wait(1600); if (me === turn) go(1);
+        await said(1600); if (me === turn) go(1);
       } else {
         misses++; b.classList.add('no'); fx.no(); speak(WORDS[b.dataset.id].es);
-        await wait(1500); if (me === turn && !over) { speak(es); $$('.ans').find(x => x.dataset.id === p.a).classList.add('hint'); }
+        await said(1500); if (me === turn && !over) { speak(es); $$('.ans').find(x => x.dataset.id === p.a).classList.add('hint'); }
       }
     });
   };
