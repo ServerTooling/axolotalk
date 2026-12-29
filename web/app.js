@@ -388,7 +388,8 @@ async function hear(id, ids, onLevel, isOver) {
     rec = new model.KaldiRecognizer(micCtx.sampleRate, JSON.stringify([...new Set(ids.flatMap(x => [WORDS[x].es, noun(x)])), '[unk]']));
     return await new Promise(done => {
       let seen = 0; const has = s => (s || '').split(' ').includes(noun(id));
-      rec.on('partialresult', m => { if (has(m.result.partial) && ++seen >= 2) done(true); });
+      // The first guesses can be wrong ("el agua" starts out as "helado"), so a guess counts once it has held for half a second.
+      rec.on('partialresult', m => { seen = has(m.result.partial) ? seen + 4096 / micCtx.sampleRate : 0; if (seen >= .5) done(true); });
       rec.on('result', m => { if (has(m.result.text)) done(true); });
       node = micCtx.createScriptProcessor(4096, 1, 1); src = micCtx.createMediaStreamSource(stream);
       node.onaudioprocess = e => {
