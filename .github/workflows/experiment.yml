@@ -1,0 +1,16 @@
+name: Hearing experiment
+on: { push: { branches: [hear-experiment] } }
+permissions: { contents: read }
+jobs:
+  record:
+    strategy: { fail-fast: false, matrix: { include: [ {browser: chromium, part: 1/5}, {browser: chromium, part: 2/5}, {browser: chromium, part: 3/5}, {browser: chromium, part: 4/5}, {browser: chromium, part: 5/5}, {browser: firefox, part: 5/10} ] } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng > /dev/null
+      - run: tools/get-speech-model.sh
+      - run: |
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q playwright
+          if [ ${{ matrix.browser }} != chromium ]; then /tmp/venv/bin/playwright install --with-deps ${{ matrix.browser }} > /dev/null; fi
+          /tmp/venv/bin/python tools/record.py ${{ matrix.browser }} ${{ matrix.part }}
