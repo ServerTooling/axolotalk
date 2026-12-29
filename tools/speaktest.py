@@ -12,6 +12,8 @@ def wav(text):
     f=tempfile.mktemp('.wav'); subprocess.run(['espeak-ng','-v','es-419','-s','130','-w',f,text],check=True); return base64.b64encode(open(f,'rb').read()).decode()
 FAKE_MIC="""window.clip=null; MediaDevices.prototype.getUserMedia=async()=>{const c=new AudioContext(),d=c.createMediaStreamDestination();
  const b=await c.decodeAudioData(Uint8Array.from(atob(clip),x=>x.charCodeAt(0)).buffer),s=c.createBufferSource(); s.buffer=b; s.connect(d); s.start(c.currentTime+.4); return d.stream};"""
+# Said first word, asked for second: pairs that the recognizer mixes up in its first guesses
+TRICKY={'el helado':'el agua','la sandía':'las uvas','tres':'dos','leer':'nadar','la nube':'el viento','la nieve':'la nube'}
 logs=[]; errs=[]; right=[]; missed=[]; fooled=[]; wrongs=0
 with sync_playwright() as p:
     kind=sys.argv[2] if len(sys.argv)>2 else 'chromium' # webkit is the engine inside Safari
@@ -35,8 +37,8 @@ with sync_playwright() as p:
                 g.wait_for_selector('.mic:not(.on), .gate',timeout=15000)
                 if g.locator('.gate').count(): sys.exit('Speaking stopped: '+str(logs[-5:]))
                 return g.locator('.mic.yes').count()>0
-            if i<3 and q<2: # a different word must not count
-                other=next(w[1] for w in t['words'] if w[1]!=es); wrongs+=1
+            if es in TRICKY or i<3 and q<2: # a different word must not count
+                other=TRICKY.get(es) or next(w[1] for w in t['words'] if w[1]!=es); wrongs+=1
                 if say(other): fooled.append(f'{other} for {es}'); moved(); continue
             if say(es): right.append(es); moved()
             else:
@@ -47,4 +49,4 @@ with sync_playwright() as p:
         g.wait_for_selector('.done'); g.evaluate('loloBack()'); g.evaluate('loloBack()')
     b.close()
 n=len(right)+len(missed); print(f'Right word accepted: {len(right)} of {n}. Missed: {missed}'); print(f'Wrong word accepted: {len(fooled)} of {wrongs}. {fooled}'); print('errors',errs)
-assert not errs and len(right)>=.6*n and len(fooled)<=.2*wrongs
+assert not errs and len(right)>=.6*n and not fooled
