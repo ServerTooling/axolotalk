@@ -50,4 +50,4 @@ with sync_playwright() as p:
         g.wait_for_selector('.done'); g.evaluate('loloBack()'); g.evaluate('loloBack()')
     b.close()
 n=len(right)+len(missed); print(f'Right word accepted: {len(right)} of {n}. Missed: {missed}'); print(f'Wrong word accepted: {len(fooled)} of {wrongs}. {fooled}'); print('errors',errs)
-assert not errs and len(right)>=.6*n and not fooled
+assert not errs and len(right)>=.8*n and not fooled

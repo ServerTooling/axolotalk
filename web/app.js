@@ -390,15 +390,19 @@ async function hear(id, ids, onLevel, isOver) {
     const noun = x => WORDS[x].es.split(' ').pop();
     rec = new model.KaldiRecognizer(micCtx.sampleRate, JSON.stringify([...new Set(ids.flatMap(x => [WORDS[x].es, noun(x)])), '[unk]']));
     return await new Promise(done => {
-      let seen = 0; const has = s => (s || '').split(' ').includes(noun(id));
+      let seen = 0, loudest = .06, gain = 1; const has = s => (s || '').split(' ').includes(noun(id));
       // The first guesses can be wrong ("el agua" starts out as "helado"), so a guess counts once it has held for half a second.
       rec.on('partialresult', m => { seen = has(m.result.partial) ? seen + 4096 / micCtx.sampleRate : 0; if (seen >= .5) done(true); });
       rec.on('result', m => { if (has(m.result.text)) done(true); });
       node = micCtx.createScriptProcessor(4096, 1, 1); src = micCtx.createMediaStreamSource(stream);
       node.onaudioprocess = e => {
         if (isOver()) return done(false);
-        const d = e.inputBuffer.getChannelData(0); let sum = 0; for (let i = 0; i < d.length; i += 8) sum += d[i] * d[i];
-        onLevel(Math.min(1, Math.sqrt(sum / d.length * 8) * 7));
+        // Make a quiet child louder, up to 8 times, since the browser's own volume boost is off.
+        const d = e.inputBuffer.getChannelData(0); let peak = 0, sum = 0; for (const x of d) peak = Math.max(peak, Math.abs(x));
+        loudest = Math.max(peak, loudest * .98, .06);
+        const to = Math.max(1, .5 / loudest), from = Math.min(gain, to); gain = to;
+        for (let i = 0; i < d.length; i++) { d[i] *= from + (to - from) * i / d.length; sum += d[i] * d[i]; }
+        onLevel(Math.min(1, Math.sqrt(sum / d.length) * 5));
         try { rec.acceptWaveform(e.inputBuffer); } catch (err) { /* skip this slice */ }
       };
       src.connect(node); node.connect(micCtx.destination);
