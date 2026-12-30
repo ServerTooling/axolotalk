@@ -11,7 +11,8 @@ srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(H,director
 def wav(text):
     f=tempfile.mktemp('.wav'); subprocess.run(['espeak-ng','-v','es-419','-s','130','-w',f,text],check=True); return base64.b64encode(open(f,'rb').read()).decode()
 FAKE_MIC="""window.clip=null; MediaDevices.prototype.getUserMedia=async()=>{const c=new AudioContext(),d=c.createMediaStreamDestination();
- const b=await c.decodeAudioData(Uint8Array.from(atob(clip),x=>x.charCodeAt(0)).buffer),s=c.createBufferSource(); s.buffer=b; s.connect(d); s.start(c.currentTime+.4); return d.stream};"""
+ const b=await c.decodeAudioData(Uint8Array.from(atob(clip),x=>x.charCodeAt(0)).buffer),s=c.createBufferSource(); s.buffer=b; const v=c.createGain(); v.gain.value=.15; s.connect(v).connect(d); // quiet, because the app turns off the browser's volume boost
+  s.start(c.currentTime+.4); return d.stream};"""
 # Said first word, asked for second: pairs that the recognizer mixes up in its first guesses
 TRICKY={'el helado':'el agua','la sandía':'las uvas','tres':'dos','leer':'nadar','la nube':'el viento','la nieve':'la nube'}
 logs=[]; errs=[]; right=[]; missed=[]; fooled=[]; wrongs=0

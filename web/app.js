@@ -375,13 +375,16 @@ function startEngine() {
   })().catch(e => { engine = null; throw e; });
 }
 let micCtx;
+const AFTER_MIC = 1200; // in case a phone still goes quiet after listening, talk only once that has passed
 async function hear(id, ids, onLevel, isOver) {
   micCtx ||= new (window.AudioContext || window.webkitAudioContext)(); // made during the tap, as iPhones require
   const resumed = micCtx.resume(), session = navigator.audioSession;
   if (session) session.type = 'play-and-record';
   let stream, node, src, rec;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    // All voice clean-up stays off. With any of it on, Android goes into phone call mode, and leaving that mode when
+    // the microphone closes mutes the sound for about a second. Nothing plays while the app listens, so there is no echo to remove.
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     const model = await startEngine();
     await Promise.race([resumed, wait(4000).then(() => { throw new Error('sound'); })]); // some browsers never answer
     const noun = x => WORDS[x].es.split(' ').pop();
@@ -443,11 +446,11 @@ function talk(t) {
     mic.classList.remove('on'); mic.style.removeProperty('--v');
     if (ok) {
       mic.classList.add('yes'); tip.textContent = '¡Muy bien!'; fx.yes(); cheer($('.lolo')); mark(w.id, true);
-      await wait(350); if (me !== turn) return; speak('¡Muy bien!'); // phones need a moment to go from listening back to playing sound
+      await wait(AFTER_MIC); if (me !== turn) return; speak('¡Muy bien!');
       await said(1500); if (me !== turn) return; busy = false; next();
     } else { // recognizers mishear small children, so never call it wrong and never get stuck
       tries++; busy = false; tip.textContent = tries > 1 ? 'Good try! Say it again, or go on.' : 'Listen, then say it once more.'; if (tries > 1) skip();
-      const at = q; await wait(350); if (me === turn && !busy && q === at) speak(w.es, 'es', { slow: tries > 1 });
+      const at = q; await wait(AFTER_MIC); if (me === turn && !busy && q === at) speak(w.es, 'es', { slow: tries > 1 });
     }
   };
   ask(); if (busy) { tip.textContent = 'One moment…'; mic.classList.add('wait'); }
