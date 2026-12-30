@@ -1,4 +1,5 @@
-"""Checks that no spoken line is cut off when the app moves on, using a pretend voice that starts late, as Android voices do.
+"""Checks that no spoken line is cut off when the app moves on, using a pretend voice that starts late, as Android voices do,
+and a phone that goes quiet for a moment after the microphone closes.
 Usage: python3 tools/voicetest.py [chromium, firefox or webkit]"""
 import http.server, os, re, shutil, sys, tempfile, threading
 from playwright.sync_api import sync_playwright
@@ -10,11 +11,11 @@ VOICE="""window.lines=[]; let q=[],now=null; const DELAY=800;
  class U{constructor(t){this.text=t;this.rate=1}}; window.SpeechSynthesisUtterance=U;
  const fire=(u,e)=>setTimeout(()=>u['on'+e]?.({type:e}),0);
  const run=()=>{ if(now||!q.length)return; const u=now=q.shift(),l=lines.find(x=>x.u===u);
-  u.t=setTimeout(()=>{ l.state='speaking'; fire(u,'start'); u.t=setTimeout(()=>{ l.state='finished'; now=null; fire(u,'end'); run(); },(300+u.text.length*75)/u.rate); },DELAY); };
+  u.t=setTimeout(()=>{ l.state='speaking'; fire(u,'start'); u.t=setTimeout(()=>{ l.state=l.lost?'start lost':'finished'; now=null; fire(u,'end'); run(); },(300+u.text.length*75)/u.rate); },DELAY); };
  Object.defineProperty(window,'speechSynthesis',{value:{getVoices:()=>[{lang:'es-MX'},{lang:'en-US'}],get speaking(){return !!now},get pending(){return !!q.length},
-  speak(u){ lines.push({u,text:u.text,state:'waiting'}); q.push(u); run(); },
+  speak(u){ lines.push({u,text:u.text,state:'waiting',lost:performance.now()<(window.quietUntil||0)}); q.push(u); run(); },
   cancel(){ for(const u of [now,...q]) if(u){ clearTimeout(u.t); lines.find(x=>x.u===u).state='cut off'; fire(u,'error'); } now=null; q=[]; }}});"""
-MIC="MediaDevices.prototype.getUserMedia=async()=>{const c=new AudioContext(),d=c.createMediaStreamDestination(),o=c.createOscillator();o.connect(d);o.start();return d.stream};"
+MIC="window.quietUntil=0;window.callMode=false;MediaDevices.prototype.getUserMedia=async({audio:a})=>{if(['echoCancellation','noiseSuppression','autoGainControl'].some(k=>a[k]!==false))callMode=true;const c=new AudioContext(),d=c.createMediaStreamDestination(),o=c.createOscillator();o.connect(d);o.start();const t=d.stream.getTracks()[0],stop=t.stop.bind(t);t.stop=()=>{stop();quietUntil=performance.now()+1150};return d.stream};"
 class H(http.server.SimpleHTTPRequestHandler):
     def __init__(self,*a): super().__init__(*a,directory=site)
     def log_message(self,*a): pass
@@ -31,13 +32,14 @@ with sync_playwright() as p:
         said=g.evaluate("lines.map(l=>[l.text,l.state])"); return said[:-1] # the last line belongs to the next question
     def check(name,said,want):
         ok=[t for t,s in said if s=='finished']; print(f'{name}: {said}')
-        if want not in ok or any(s=='cut off' for _,s in said): errs.append(f'{name}: cut off')
+        if want not in ok or any(s in('cut off','start lost') for _,s in said): errs.append(f'{name}: cut off')
     ids="(()=>{const e=document.querySelector('#say b').textContent;for(const t of TOPICS)for(const w of t.words)if(w[1]===e)return w[0]})()"
     bar=lambda n: f"parseFloat(document.querySelector('.progress i').style.width)>{n}"
     def start(k): g=page(); g.locator('.topic').first.click(); g.locator(f'[data-k={k}]').click(force=True); return g
     g=start('talk'); g.wait_for_selector('.mic:not(.wait)'); w=g.locator('#say b').inner_text()
     check('Speak, right',lines_after(g,lambda: g.locator('.mic').click(force=True),f"document.querySelector('#say b').textContent!=={w!r} && lines.length>1"),'¡Muy bien!')
     g.evaluate('window.deaf=true'); g.wait_for_function("lines.at(-1).state==='finished'"); g.evaluate('lines.length=0'); w=g.locator('#say b').inner_text(); g.locator('.mic').click(force=True); g.wait_for_function("lines.length && lines.at(-1).state!=='waiting' && lines.at(-1).state!=='speaking'",timeout=15000)
+    if g.evaluate('callMode'): errs.append('the microphone puts Android in phone call mode')
     check('Speak, try again',g.evaluate("lines.map(l=>[l.text,l.state])"),w)
     g=start('listen'); g.wait_for_selector('.ans'); i,w=g.evaluate(ids),g.locator('#say b').inner_text()
     check('Listen',lines_after(g,lambda: g.locator(f'.ans[data-id={i}]').click(force=True),f"document.querySelector('#say b').textContent!=={w!r} && lines.length>1"),w)
